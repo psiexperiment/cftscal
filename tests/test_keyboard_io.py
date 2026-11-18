@@ -47,14 +47,18 @@ def test_launcher_lookups(manifest):
         == ['cal_microphone']
 
 
-def test_measurement_microphone_hears_both_speakers(manifest):
+def test_measurement_microphone_hears_every_speaker(manifest):
     '''
     noise-exp's exposure plays on whichever speaker the launcher selects,
-    and the microphone reads back the level played when uncalibrated.
+    Starship Calibration plays through the starship, and the microphone
+    reads back the level played when uncalibrated.
     '''
     c = channels(manifest)
     microphone = c['cal_microphone']
-    assert microphone.sources == [c['speaker_1'], c['speaker_2']]
+    assert microphone.sources == [
+        c['speaker_1'], c['speaker_2'],
+        c['starship_K_primary'], c['starship_K_secondary'],
+    ]
     assert microphone.fs == c['speaker_1'].engine.fs
     assert microphone.calibration.get_sf(1000, 60) == \
         pytest.approx(c['speaker_1'].calibration.get_sf(1000, 60))
