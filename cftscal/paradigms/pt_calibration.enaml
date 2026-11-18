@@ -230,7 +230,8 @@ def validate_sens(event, sens):
 
     ao = controller.get_output('system_output').channel
     pt_ai = controller.get_input('system_microphone').channel
-    pt_ai.calibration = InterpCalibration(sens['frequency'], sens['sens'])
+    pt_ai.calibration = InterpCalibration(sens['frequency'], sens['sens'],
+                                          reference='SPL')
 
     cal_ai = controller.get_input('cal_microphone').channel
     cal_mic_sens = cal_ai.calibration.to_mv_pa() * 1e-3

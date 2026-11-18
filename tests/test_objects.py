@@ -1396,3 +1396,43 @@ class TestCalibrationsWithoutFiles:
         from cftscal.plugins.settings import MultiTypeSensorReference
         ref = MultiTypeSensorReference(device_type='Nominal', sensitivity=12.3)
         assert ref.display_name() == ref.get_calibration().name
+
+
+################################################################################
+# Level units of loaded calibrations
+################################################################################
+def _write_golay_sens(path):
+    import pandas as pd
+    path.mkdir(parents=True)
+    pd.DataFrame({
+        'n_bits': [14, 14],
+        'output_gain': [-20.0, -20.0],
+        'frequency': [1e3, 2e3],
+        'sens': [90.0, 92.0],
+    }).to_csv(path / 'golay_sens.csv', index=False)
+
+
+@pytest.mark.parametrize('class_name', [
+    'CFTSSpeakerCalibration', 'CFTSStarshipCalibration',
+])
+def test_acoustic_calibrations_are_in_db_spl(tmp_path, class_name):
+    # Their sensitivities are dB SPL per volt. Without saying so, a speaker's
+    # levels were labeled as unknown units, and a starship microphone's
+    # get_level() gave dB-scaled volts instead of pascals.
+    from cftscal import objects
+    path = tmp_path / '20250101-120000_cal'
+    _write_golay_sens(path)
+    (path / 'metadata.json').write_text(json.dumps({
+        'datetime': '2025-01-01T12:00:00', 'stimulus': 'golay',
+    }))
+    cal = getattr(objects, class_name)('cal', path).load()
+    assert cal.reference == 'SPL'
+    assert cal.get_level_unit() == 'dB SPL'
+
+
+def test_nominal_and_unity_level_units():
+    from cftscal.objects import (
+        NominalSpeakerCalibration, UnityInputCalibration,
+    )
+    assert NominalSpeakerCalibration(110).load().get_level_unit() == 'dB SPL'
+    assert UnityInputCalibration().load().get_level_unit() == 'dB re 1 Vrms'

@@ -153,7 +153,7 @@ def compute_spl_golay(event):
 
     # We need to update the channel with the calibration in case we want to
     # verify the calibration afterwards.
-    ao.channel.calibration = InterpCalibration(freq, sens)
+    ao.channel.calibration = InterpCalibration(freq, sens, reference='SPL')
 
 
 def compute_calibration_chirp(event):

@@ -162,6 +162,11 @@ class TestInitializeOutput:
         assert event.context.items['my_output'].expression == '"speaker_1"'
         channel = event.controller.channels['hw_ao::speaker_1']
         assert channel.calibration == 'calibration for some/cal'
+        # The stimuli played through this output are labeled with the
+        # calibration's unit before the experiment starts.
+        assert event.controller.level_units == [
+            ('my_output_output', 'calibration for some/cal'),
+        ]
 
     def test_missing_required_calibration_raises(self, event):
         set_env(CFTSCAL_SPEAKER='speaker_1')
@@ -178,6 +183,7 @@ class TestInitializeOutput:
 
         assert event.context.items['my_output'].expression == '"speaker_1"'
         assert event.controller.channels == {}
+        assert event.controller.level_units == []
 
 
 class TestInitializeMicrophone:

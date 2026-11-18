@@ -213,6 +213,11 @@ def initialize_output(manifest_id, env_prefix, required_vars, event):
         calibration = output_manager.from_string(cal_str)
         channel = controller.get_channel(f'hw_ao::{output_name}')
         channel.calibration = calibration.load()
+        # Label the levels of the stimuli played on this output with the
+        # calibration's unit (e.g., dB SPL) now, while they are being set:
+        # psi only connects the stimuli to the channel (and labels them from
+        # its calibration) once the experiment starts.
+        controller.set_level_unit(f'{manifest_id}_output', channel.calibration)
     report_calibration(context, f'{manifest_id}_calibration', calibration)
 
 

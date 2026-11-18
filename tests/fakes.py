@@ -53,6 +53,11 @@ class FakeController:
 
     def __init__(self):
         self.channels = {}
+        #: (name, calibration) for each `set_level_unit` call.
+        self.level_units = []
+
+    def set_level_unit(self, name, calibration):
+        self.level_units.append((name, calibration))
 
     def get_channel(self, name):
         # Labeled the way psi labels a channel whose IO manifest gives it no

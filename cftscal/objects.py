@@ -972,7 +972,8 @@ class CFTSStarshipCalibration(CFTSFileCalibration):
             'class': self.qualname,
             'output_gain': output_gain,
         }
-        return InterpCalibration(s.index.values, s['sens'].values, attrs=attrs)
+        return InterpCalibration(s.index.values, s['sens'].values,
+                                 reference='SPL', attrs=attrs)
 
     def load_golay(self):
         index_col = ['n_bits', 'output_gain', 'frequency']
@@ -988,7 +989,8 @@ class CFTSStarshipCalibration(CFTSFileCalibration):
             'n_bits': n_bits,
             'output_gain': output_gain,
         }
-        return InterpCalibration(s.index.values, s['sens'].values, attrs=attrs)
+        return InterpCalibration(s.index.values, s['sens'].values,
+                                 reference='SPL', attrs=attrs)
 
 
 class CFTSStarshipLoader(CFTSBaseLoader):
@@ -1076,7 +1078,8 @@ class CFTSSpeakerCalibration(CFTSFileCalibration):
             'n_bits': self.n_bits,
             'output_gain': self.output_gain,
         }
-        return InterpCalibration(s.index.values, s['sens'].values, attrs=attrs)
+        return InterpCalibration(s.index.values, s['sens'].values,
+                                 reference='SPL', attrs=attrs)
 
 
 class CFTSSpeakerLoader(CFTSBaseLoader):
@@ -1501,7 +1504,8 @@ class CFTSInEarCalibration(CFTSFileCalibration):
             'class': self.qualname,
             'level': level,
         }
-        return InterpCalibration(s.index.values, s['norm_spl'].values, attrs=attrs)
+        return InterpCalibration(s.index.values, s['norm_spl'].values,
+                                 reference='SPL', attrs=attrs)
 
 
 class CFTSInEarLoader(CFTSBaseLoader):
