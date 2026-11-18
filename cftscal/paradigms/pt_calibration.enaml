@@ -38,6 +38,7 @@ from psiaudio.calibration import FlatCalibration, InterpCalibration
 
 
 from .calibration_mixins import ChirpMixin, GolayMixin, level_to_gain
+from .validation import playable_frequencies
 
 from psi.paradigms.core.io_mixins import ChannelInput
 
@@ -244,6 +245,7 @@ def validate_sens(event, sens):
 
     frequencies = octave_space(freq_lb*1e-3, freq_ub*1e-3, octaves,
                                'bounded')*1e3
+    frequencies = playable_frequencies(frequencies, [ao, pt_ai, cal_ai])
     log.debug('Validating calibration by targeting %f dB SPL', validation_level)
     if len(frequencies) == 0:
         log.error('No frequencies available to calibrate. Please review target SPL.')

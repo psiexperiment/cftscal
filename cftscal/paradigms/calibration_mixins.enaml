@@ -27,6 +27,8 @@ from psiaudio.queue import FIFOSignalQueue, InterleavedFIFOSignalQueue
 from psi.core.enaml.api import ExperimentManifest
 from psi.token.primitives import Chirp, Cos2Envelope, Tone
 
+from .validation import playable_frequencies
+
 
 def configure_hardware_golay(output, epoch_inputs, workbench, event=None):
     '''
@@ -394,6 +396,7 @@ def validate_spl_wrapper(event):
     validation_level = settings['validation_level']
     safe_gain = settings['safe_gain']
     frequencies = util.octave_space(freq_lb, freq_ub, octaves, 'bounded')
+    frequencies = playable_frequencies(frequencies, [ao.channel, ai.channel])
     log.info('Calibrating frequencies: %r', frequencies)
     validate_spl(event.workbench, ao.channel, ai.channel, frequencies,
                  validation_level, max_gain=safe_gain)
