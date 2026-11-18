@@ -6,6 +6,7 @@ import enaml
 import numpy as np
 import pytest
 
+from cftscal.units import PRESSURE
 from cftscal.plugins.input_recording.filters import a_weight
 
 FS = 10000
@@ -390,8 +391,9 @@ def test_dba_row_follows_the_a_weighting_settings(manager):
     plot = SimpleNamespace(setData=lambda *args: None)
     manager.data = {(item, 'ai0'): {
         'x': x, 'y': np.cos(2 * np.pi * 16000 * x), 'fs': fs, 'color': 'red',
-        'calibration': FlatCalibration.unity(), 'psd_plot': [plot],
-        'time_plot': [plot],
+        # Unity, standing in for samples already in pascals.
+        'calibration': FlatCalibration.unity(), 'units': PRESSURE,
+        'psd_plot': [plot], 'time_plot': [plot],
     }}
     manager.region_select.setRegion((0.5, 1.5))
 

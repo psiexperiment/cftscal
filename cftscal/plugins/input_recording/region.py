@@ -15,6 +15,7 @@ from scipy import signal
 from psiaudio import util
 
 from cftscal.plugins.export import export_calibration_wav
+from cftscal.units import PRESSURE
 
 
 #: Pressure played at full volume (a sample value of 1.0): 20 Pa, a peak
@@ -22,7 +23,7 @@ from cftscal.plugins.export import export_calibration_wav
 #: 94 dB SPL calibrator tone plays at about -23 dB re full scale -- at the
 #: cost of quiet recordings sounding faint. Anything louder than this
 #: clips, which play_region warns about first.
-PLAYBACK_FULL_SCALE_PA = 20.0
+PLAYBACK_FULL_SCALE_PA = PRESSURE.playback_full_scale
 
 
 def region_filename(name, start, end):
@@ -61,8 +62,10 @@ def export_region(folder, name, channels, fs, metadata):
         The recording's folder name (the file is named after it and the
         region; see region_filename).
     channels : list of np.ndarray
-        Each channel's region, in pascals, after the Filter. Written as one
-        interleaved file in this order (1.0 in the file = 1 Pa).
+        Each channel's region, calibrated (in pascals for a microphone, volts
+        for a unity channel; see the metadata's 'units'), after the Filter.
+        Written as one interleaved file in this order (1.0 in the file = 1
+        Pa, or 1 V).
     fs : float
         Sampling rate, in Hz.
     metadata : dict
@@ -133,11 +136,15 @@ class Player(Atom):
     #: doesn't mark a later one as finished.
     _token = Int(0)
 
-    def play(self, y, fs):
+    def play(self, y, fs, full_scale=PLAYBACK_FULL_SCALE_PA):
         '''
         Start playing ``y`` (pascals, sampled at ``fs``), stopping anything
         already playing. Raises ImportError without sounddevice, and the
         device's error if it can't play.
+
+        ``full_scale`` is the amplitude that plays at full volume; pass the
+        signal's own (`cftscal.units.SignalUnits.playback_full_scale`) for
+        a signal that isn't in pascals.
         '''
         import sounddevice as sd
         from enaml.application import timed_call
@@ -148,7 +155,7 @@ class Player(Atom):
             device_fs = None
         except Exception:
             device_fs = sd.query_devices(kind='output')['default_samplerate']
-        samples, play_fs = playback_samples(y, fs, device_fs)
+        samples, play_fs = playback_samples(y, fs, device_fs, full_scale)
         sd.play(samples, play_fs)
         self._token += 1
         self.playing = True

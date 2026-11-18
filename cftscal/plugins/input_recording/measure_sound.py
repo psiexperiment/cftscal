@@ -27,6 +27,8 @@ from scipy import signal
 
 from psiaudio import util
 
+from cftscal.units import PRESSURE
+
 
 #: Measure Sound's correction factors for the first and second channel of a
 #: recording (``handles.correction_factor`` in ``pb_open_Callback``). Other
@@ -149,7 +151,7 @@ def dba(y, fs, constant=DBA_CONSTANT):
     return 10 * np.log10(mean_energy) + constant
 
 
-def levels(y, fs):
+def levels(y, fs, units=PRESSURE):
     '''
     The Analysis table's measurements, calculated as Measure Sound does.
 
@@ -165,9 +167,13 @@ def levels(y, fs):
     Parameters
     ----------
     y : np.ndarray
-        The region, in pascals, after the Filter and correction factor.
+        The region, in pascals (or the units of ``units``), after the
+        Filter and correction factor.
     fs : float
         Sampling rate, in Hz.
+    units : cftscal.units.SignalUnits
+        Units ``y`` is in; the levels are in its level units (e.g., dB re 1
+        V for a signal in volts).
 
     Returns
     -------
@@ -179,10 +185,11 @@ def levels(y, fs):
     min_pa = min(np.min(y), 0)
     half_ptp = (max_pa - min_pa) / 2
     return {
-        'peak': util.patodb(half_ptp),
-        'pe': util.patodb(half_ptp / np.sqrt(2)),
-        'rms': util.patodb(util.rms(y)),
-        'dba': dba(y, fs),
+        'peak': units.to_db(half_ptp),
+        'pe': units.to_db(half_ptp / np.sqrt(2)),
+        'rms': units.to_db(util.rms(y)),
+        # Measure Sound's dBA has dB SPL built into its constant.
+        'dba': units.from_db_spl(dba(y, fs)),
         'max_pa': max_pa,
         'min_pa': min_pa,
     }

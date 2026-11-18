@@ -21,6 +21,10 @@ from psiaudio import util
 from psiaudio.calibration import FlatCalibration
 
 from cftscal.objects import input_recording_manager
+from cftscal.units import (
+    PRESSURE, amplitude_units, level_units, repair_reference, shared_units,
+    signal_units,
+)
 from cftscal.plugins.input_recording import measure_sound
 from cftscal.plugins.input_recording.filters import a_weight, sos_filter
 from cftscal.plugins.input_recording.region import (
@@ -32,18 +36,23 @@ from cftscal.plugins.widgets import (
 )
 
 
-def region_levels(y, y_a):
+def region_levels(y, y_a, units=PRESSURE):
     '''
     The Analysis table's measurements for one channel's selected region.
 
     Parameters
     ----------
     y : np.ndarray
-        The region in pascals, after the Filter setting.
+        The region in pascals (or the units of ``units``), after the Filter
+        setting.
     y_a : np.ndarray
-        The same region in pascals, A-weighted from the unfiltered region
-        (so dBA doesn't depend on the Filter setting) -- the same way the
-        'dBA' Filter would, so the dBA row matches that trace.
+        The same region, A-weighted from the unfiltered region (so dBA
+        doesn't depend on the Filter setting) -- the same way the 'dBA'
+        Filter would, so the dBA row matches that trace.
+    units : cftscal.units.SignalUnits
+        Units the region is in. The levels are in its level units (dB SPL
+        for pascals, dB re 1 V for volts) and Max/Min in its amplitude
+        units.
 
     Returns
     -------
@@ -56,10 +65,10 @@ def region_levels(y, y_a):
     '''
     half_ptp = np.ptp(y) * 0.5
     return {
-        'peak': util.patodb(half_ptp),
-        'pe': util.patodb(half_ptp / np.sqrt(2)),
-        'rms': util.patodb(util.rms(y)),
-        'dba': util.patodb(util.rms(y_a)),
+        'peak': units.to_db(half_ptp),
+        'pe': units.to_db(half_ptp / np.sqrt(2)),
+        'rms': units.to_db(util.rms(y)),
+        'dba': units.to_db(util.rms(y_a)),
         'max_pa': np.max(y),
         'min_pa': np.min(y),
     }
@@ -69,8 +78,9 @@ def region_levels(y, y_a):
 _LEVEL_KEYS = ('peak', 'pe', 'rms', 'dba', 'max_pa', 'min_pa')
 
 #: Rows of the Analysis table, top to bottom: (key in a manager.analysis
-#: entry, row label, format). The first row is a strip of each recording's
-#: plot color, with no text.
+#: entry, row label for a signal in pascals, format). The first row is a
+#: strip of each recording's plot color, with no text. See
+#: `analysis_row_labels` for the labels of other units.
 ANALYSIS_ROWS = [
     ('color', '', None),
     ('duration', 'Dur (s)', '{:.2f}'),
@@ -81,6 +91,61 @@ ANALYSIS_ROWS = [
     ('max_pa', 'Max (Pa)', '{:.3f}'),
     ('min_pa', 'Min (Pa)', '{:.3f}'),
 ]
+
+
+#: Rows of the Analysis table that are levels (in dB) and amplitudes (in
+#: the signal's units), whose labels depend on the units.
+_LEVEL_ROWS = ('rms', 'dba', 'pe', 'peak')
+_AMPLITUDE_ROWS = {'max_pa': 'Max', 'min_pa': 'Min'}
+
+#: Labels of those rows when the columns are in different units (each cell
+#: then shows its own unit).
+_MIXED_UNIT_LABELS = {
+    'rms': 'RMS level',
+    'dba': 'A-weighted level',
+    'pe': 'Peak-equivalent level',
+    'peak': 'Peak level',
+    'max_pa': 'Max',
+    'min_pa': 'Min',
+}
+
+
+def _entry_units(entry):
+    # Entries made before units were tracked are in pascals.
+    return entry.get('units', PRESSURE)
+
+
+def analysis_row_labels(analysis):
+    '''
+    Labels of the Analysis table's rows (ANALYSIS_ROWS), in the units of the
+    channels shown: e.g., "dB SPL" and "Max (Pa)" for microphones, "dB re 1
+    V" and "Max (V)" for channels calibrated as unity. When the channels are
+    in different units, the labels name only the measurement and each cell
+    shows its unit (see `transpose_analysis`).
+
+    Parameters
+    ----------
+    analysis : list of dict
+        InputRecordingPlotManager.analysis.
+
+    Returns
+    -------
+    labels : list of str
+        One per ANALYSIS_ROWS entry.
+    '''
+    units = shared_units(_entry_units(e) for e in analysis) \
+        if analysis else PRESSURE
+    labels = []
+    for name, label, _ in ANALYSIS_ROWS:
+        if units is None and name in _MIXED_UNIT_LABELS:
+            labels.append(_MIXED_UNIT_LABELS[name])
+        elif units is not None and name in _LEVEL_ROWS:
+            labels.append(units.labels[name])
+        elif units is not None and name in _AMPLITUDE_ROWS:
+            labels.append(f'{_AMPLITUDE_ROWS[name]} ({units.amplitude})')
+        else:
+            labels.append(label)
+    return labels
 
 
 def transpose_analysis(analysis):
@@ -106,6 +171,9 @@ def transpose_analysis(analysis):
     if not analysis:
         return [], {}
     keys = [f'c{i}' for i in range(len(analysis))]
+    # Channels in different units: each level and amplitude shows its unit
+    # (the row labels can't; see analysis_row_labels).
+    mixed = shared_units(_entry_units(e) for e in analysis) is None
     rows = []
     for name, label, fmt in ANALYSIS_ROWS:
         row = {}
@@ -117,6 +185,10 @@ def transpose_analysis(analysis):
                 row[key] = '\u2013'
             else:
                 row[key] = fmt.format(value)
+                if mixed and name in _LEVEL_ROWS:
+                    row[key] += ' ' + _entry_units(entry).level
+                elif mixed and name in _AMPLITUDE_ROWS:
+                    row[key] += ' ' + _entry_units(entry).amplitude
         rows.append(row)
     column_info = {
         # Concatenation: enaml keeps a backslash escape in an f-string
@@ -274,7 +346,10 @@ class InputRecordingPlotManager(TimePSDPlotManager):
 
     def _update_plot(self, x, y, fs, calibration, time_plot, psd_plot,
                      **kwargs):
-        '''Draw a channel's waveform; return it (in Pa) as drawn.'''
+        '''
+        Draw a channel's waveform; return it (calibrated: in Pa, or V for a
+        channel calibrated as unity) as drawn.
+        '''
         displayed = self._display(y, fs, calibration, **kwargs)
         time_plot[0].setData(x, displayed)
         return displayed
@@ -357,6 +432,7 @@ class InputRecordingPlotManager(TimePSDPlotManager):
             self.item_colors.pop(item, None)
             self._show_initial_window()
             self._update_analysis()
+            self._update_axis_labels()
             return
 
         fh = item.load()
@@ -380,6 +456,7 @@ class InputRecordingPlotManager(TimePSDPlotManager):
                 resolved_color = color
         self._show_initial_window()
         self._update_analysis()
+        self._update_axis_labels()
         # One color per recording (item), shared by every channel it
         # fans out to -- this is what the tree node's highlight, every
         # channel's plot curve, and every one of that recording's rows
@@ -415,6 +492,7 @@ class InputRecordingPlotManager(TimePSDPlotManager):
                 # CFTSInputRecording.sensors.
                 channel_label = item.sensors[channel]['label']
                 x, y, fs, cal = d['x'], d['y'], d['fs'], d['calibration']
+                units = d['units']
                 m = (x >= xlb) & (x < xub)
                 row = {
                     'color': d['color'],
@@ -422,35 +500,51 @@ class InputRecordingPlotManager(TimePSDPlotManager):
                     'channel': channel_label,
                     # What Play region plays when this column is selected.
                     'source': (item, channel),
+                    # Pascals for a microphone, volts for a channel
+                    # calibrated as unity (see cftscal.units).
+                    'units': units,
                 }
                 if m.any() and self.emulate_measure_sound:
                     y_pa = self._region(d, m)
                     # Drop the DC component since this cannot be shown on
                     # log scales and affects the autorange.
-                    db = util.patodb(util.psd_df(y_pa, fs=fs).iloc[1:])
+                    db = units.to_db(util.psd_df(y_pa, fs=fs).iloc[1:])
                     d['psd_plot'][0].setData(np.log10(db.index.values), db.values)
                     row['duration'] = x[m].max() - x[m].min()
-                    row.update(measure_sound.levels(y_pa, fs))
+                    row.update(measure_sound.levels(y_pa, fs, units))
                 elif m.any():
                     # Drop the DC component since this cannot be shown on
                     # log scales and affects the autorange.
                     y_region = y[m]
                     y = self._y_transform(y_region, fs)
-                    pa = cal.get_level(util.psd_df(y, fs=fs)).iloc[1:]
-                    db = util.patodb(pa)
+                    amplitude = cal.get_level(util.psd_df(y, fs=fs)).iloc[1:]
+                    db = units.to_db(amplitude)
                     d['psd_plot'][0].setData(np.log10(db.index.values), db.values)
                     row['duration'] = x[m].max() - x[m].min()
                     if self.filter_mode == 'dBA':
                         y_a = y
                     else:
                         y_a = self._a_weight(y_region, fs)
-                    row.update(region_levels(cal.get_level(y), cal.get_level(y_a)))
+                    row.update(region_levels(cal.get_level(y),
+                                             cal.get_level(y_a), units))
                 else:
                     d['psd_plot'][0].setData([], [])
                     row['duration'] = 0
                     row.update(dict.fromkeys(_LEVEL_KEYS, np.nan))
                 info.append(row)
         self.analysis = info
+
+    def _update_axis_labels(self):
+        '''
+        Label the plots' y axes with the units of the channels plotted (e.g.,
+        "Signal (Pa)" and "PSD (dB SPL)", or both units when microphones and
+        unity channels are plotted together).
+        '''
+        if self.time_axis is None:
+            return
+        units = [d['units'] for d in self.data.values()]
+        self.time_axis.setLabel(f'Signal ({amplitude_units(units)})')
+        self.psd_axis.setLabel(f'PSD ({level_units(units)})')
 
     def _show_initial_window(self):
         '''
@@ -498,6 +592,7 @@ class InputRecordingPlotManager(TimePSDPlotManager):
                 'region': (float(xlb), float(xub)),
             })
             entry['channels'].append((channel, y))
+            entry.setdefault('units', {})[channel] = d['units']
             if self.emulate_measure_sound:
                 entry.setdefault('correction_factors', {})[channel] =                     d.get('ms_factor', 1.0)
         return list(regions.values())
@@ -506,7 +601,8 @@ class InputRecordingPlotManager(TimePSDPlotManager):
         '''
         One channel's region, as for region_signals: ``(samples, fs)``, or
         None if the region doesn't overlap it. ``source`` is an analysis
-        entry's 'source', (recording, channel).
+        entry's 'source', (recording, channel). See `channel_units` for the
+        units the samples are in.
         '''
         item, channel = source
         for entry in self.region_signals():
@@ -515,6 +611,13 @@ class InputRecordingPlotManager(TimePSDPlotManager):
                     if name == channel:
                         return y, entry['fs']
         return None
+
+    def channel_units(self, source):
+        '''
+        Units a plotted channel is in (`cftscal.units.SignalUnits`), for an
+        analysis entry's 'source', (recording, channel).
+        '''
+        return self.data[source]['units']
 
     def filter_settings(self):
         '''The current Filter, as saved in an exported region's metadata.'''
@@ -546,7 +649,9 @@ class InputRecordingPlotManager(TimePSDPlotManager):
         if not self.apply_calibration:
             cal = FlatCalibration.unity()
         else:
-            cal = sig.get_calibration()
+            # Older recordings may have saved a microphone's calibration
+            # without saying it is in dB SPL (see repair_reference).
+            cal = repair_reference(sig.get_calibration())
 
         data = {
             'time_plot': time_plot,
@@ -555,6 +660,7 @@ class InputRecordingPlotManager(TimePSDPlotManager):
             'y': y,
             'fs': fs,
             'calibration': cal,
+            'units': signal_units(cal),
             'channel': channel,
             # Applied only when emulating Measure Sound.
             'ms_factor': measure_sound.correction_factor(channel_index),
@@ -581,10 +687,15 @@ def region_metadata(entry, filter_settings):
     '''
     item = entry['item']
     channels = [channel for channel, _ in entry['channels']]
+    channel_units = {c: entry.get('units', {}).get(c, PRESSURE).amplitude
+                     for c in channels}
+    shared = set(channel_units.values())
     return {
         'region': list(entry['region']),
         'filter': filter_settings,
-        'units': 'Pa',
+        # What 1.0 in the file is: one unit for every channel ('Pa' or 'V'),
+        # or each channel's when they differ.
+        'units': shared.pop() if len(shared) == 1 else channel_units,
         'channels': channels,
         'sensors': {c: item.sensors[c] for c in channels},
         'generator': item.generator,
@@ -671,17 +782,20 @@ enamldef InputRecordingView(Container):
                     'The selected region does not overlap that recording.')
             return
         y, fs = found
-        peak = clipping_peak(y)
+        units = input_recording_plot.manager.channel_units(analysis[column]['source'])
+        full_scale = units.playback_full_scale
+        peak = clipping_peak(y, full_scale)
         if peak is not None:
             answer = question(
                 self, 'Playback will clip',
-                f'This region peaks at {peak:.1f} Pa ({peak_db(peak):.1f} dB SPL), '
-                f'above the {PLAYBACK_FULL_SCALE_PA:g} Pa that plays at full '
+                f'This region peaks at {peak:.3g} {units.amplitude} '
+                f'({units.to_db(peak):.1f} {units.level}), above the '
+                f'{full_scale:g} {units.amplitude} that plays at full '
                 f'volume, so it will be distorted. Play it anyway?')
             if answer is None or answer.action != 'accept':
                 return
         try:
-            player.play(y, fs)
+            player.play(y, fs, full_scale)
         except ImportError:
             warning(self, 'Cannot play',
                     'Playback needs the sounddevice package (pip install sounddevice).')

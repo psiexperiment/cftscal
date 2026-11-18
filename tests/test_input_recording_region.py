@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from scipy.io import wavfile
 
+from cftscal.units import PRESSURE
 from cftscal.plugins.export import read_calibration_wav_metadata
 from cftscal.plugins.input_recording import region as region_module
 from cftscal.plugins.input_recording.region import (
@@ -174,11 +175,14 @@ def manager(qt_app, monkeypatch):
     manager.filter_mode = 'Unfiltered'
     item = _item()
     x = np.arange(10 * FS) / FS
+    # A unity calibration, standing in for samples already in pascals.
     manager.data = {
         (item, 'ai0'): {'x': x, 'y': x.copy(), 'fs': FS,
-                        'calibration': FlatCalibration.unity()},
+                        'calibration': FlatCalibration.unity(),
+                        'units': PRESSURE},
         (item, 'ai1'): {'x': x, 'y': -x, 'fs': FS,
-                        'calibration': FlatCalibration.unity()},
+                        'calibration': FlatCalibration.unity(),
+                        'units': PRESSURE},
     }
     manager.region_select.setRegion((2, 3))
     return manager, item
@@ -284,7 +288,8 @@ def _with_length(manager, seconds):
     from psiaudio.calibration import FlatCalibration
     x = np.arange(int(seconds * FS)) / FS
     manager.data = {(_item(f'rec{seconds}'), 'ai0'): {
-        'x': x, 'y': x, 'fs': FS, 'calibration': FlatCalibration.unity()}}
+        'x': x, 'y': x, 'fs': FS, 'calibration': FlatCalibration.unity(),
+        'units': PRESSURE}}
 
 
 def test_long_recording_opens_on_first_90_s(manager):

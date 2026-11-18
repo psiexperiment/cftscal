@@ -31,6 +31,7 @@ from . import settings
 from .fast_tree_view import FastTreeView
 from .object_collection import ObjectCollection
 
+from cftscal.units import signal_units
 from cftscal.objects import (
     CFTSInEarCalibration,
     CFTSInputAmplifierCalibration,
@@ -370,6 +371,11 @@ class TimePSDPlotManager(BasePlotManager):
     psd_vb = Value()
     data = Value()
 
+    #: The y axes of the time and PSD plots, so a subclass can label them
+    #: with the units of what is plotted.
+    time_axis = Value()
+    psd_axis = Value()
+
     analysis = List()
 
     def _default_component(self):
@@ -386,6 +392,7 @@ class TimePSDPlotManager(BasePlotManager):
         else:
             y_axis.setLabel('Signal (V)')
         y_axis.setGrid(64)
+        self.time_axis = y_axis
         self.time_vb = vb = RegionSelectViewBox()
         vb.setBackgroundColor('w')
         y_axis.linkToView(vb)
@@ -405,6 +412,7 @@ class TimePSDPlotManager(BasePlotManager):
             y_axis.setLabel('PSD (dB SPL)')
         else:
             y_axis.setLabel('PSD (dB re 1 Vrms)')
+        self.psd_axis = y_axis
 
         self.psd_vb = vb = pg.ViewBox()
         vb.setBackgroundColor('w')
@@ -429,20 +437,22 @@ class TimePSDPlotManager(BasePlotManager):
 
         for item, d in self.data.items():
             x, y, fs, cal = d['x'], d['y'], d['fs'], d['calibration']
+            # dB SPL for pascals, dB re 1 V for a unity calibration.
+            units = signal_units(cal)
             m = (x >= xlb) & (x < xub)
             if m.any():
                 # Drop the DC component since this cannot be shown on log
                 # scales and affects the autorange.
                 y = self._y_transform(y[m], fs)
-                pa = cal.get_level(util.psd_df(y, fs=fs)).iloc[1:]
-                db = util.patodb(pa)
+                amplitude = cal.get_level(util.psd_df(y, fs=fs)).iloc[1:]
+                db = units.to_db(amplitude)
                 d['psd_plot'][0].setData(np.log10(db.index.values), db.values)
                 y_cal = cal.get_level(y)
                 info.append({
                     'color': d['color'],
                     'run': str(item),
-                    'pe': util.patodb(np.ptp(y_cal) * 0.5),
-                    'rms': util.patodb(util.rms(y_cal)),
+                    'pe': units.to_db(np.ptp(y_cal) * 0.5),
+                    'rms': units.to_db(util.rms(y_cal)),
                     'duration': x[m].max() - x[m].min(),
                 })
             else:

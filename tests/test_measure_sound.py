@@ -13,6 +13,7 @@ from scipy import signal
 
 from psiaudio.calibration import FlatCalibration
 
+from cftscal.units import PRESSURE
 from cftscal.plugins.input_recording import measure_sound as ms
 
 
@@ -129,7 +130,9 @@ def manager(qt_app):
     manager.data = {
         (item, channel): {
             'x': np.arange(len(y)) / FS, 'y': y, 'fs': FS, 'color': 'red',
-            'calibration': FlatCalibration.unity(), 'channel': channel,
+            # Unity, standing in for samples already in pascals.
+            'calibration': FlatCalibration.unity(), 'units': PRESSURE,
+            'channel': channel,
             'time_plot': [plot], 'psd_plot': [plot],
             'ms_factor': ms.correction_factor(i),
         }

@@ -17,6 +17,8 @@ import struct
 import numpy as np
 from scipy.io import wavfile
 
+from cftscal.units import repair_reference, signal_units
+
 _CHUNK_ID = b'CFTS'
 
 
@@ -49,7 +51,15 @@ def export_calibration(calibration, filename):
                 f'the other channel(s) ({fs} Hz); cannot export as one '
                 'interleaved WAV file.'
             )
-    channel_data = [sig.get_calibration().get_level(sig[0]) for sig in signals]
+    # Older recordings may have saved a microphone's calibration without
+    # saying it is in dB SPL (see cftscal.units.repair_reference).
+    calibrations = [repair_reference(sig.get_calibration()) for sig in signals]
+    channel_data = [cal.get_level(sig[0])
+                    for cal, sig in zip(calibrations, signals)]
+    # Pascals for a microphone, volts for a channel calibrated as unity.
+    units = {ch: signal_units(cal).amplitude
+             for ch, cal in zip(channels, calibrations)}
+    shared = set(units.values())
     n = min(len(d) for d in channel_data)  # defensive: tolerate off-by-one length mismatches
     samples = np.stack([d[:n] for d in channel_data], axis=-1)  # (n_samples, n_channels)
     metadata = {
@@ -57,6 +67,9 @@ def export_calibration(calibration, filename):
         'sensors': calibration.sensors,
         'generator': calibration.generator,
         'datetime': calibration.datetime.isoformat(),
+        # What 1.0 in the file is: one unit for every channel, or each
+        # channel's when they differ.
+        'units': shared.pop() if len(shared) == 1 else units,
     }
     export_calibration_wav(filename, samples, fs, metadata)
 
@@ -70,8 +83,9 @@ def export_calibration_wav(filename, samples, fs, metadata):
     filename : str or Path
         Output path for the WAV file.
     samples : np.ndarray
-        Samples already converted to Pascals, such that a value of 1.0
-        represents 1 Pa. 1D for a single channel, or 2D
+        Samples already calibrated, such that a value of 1.0 represents 1 Pa
+        (or 1 V for a channel calibrated as unity; see the metadata's
+        'units'). 1D for a single channel, or 2D
         ``(n_samples, n_channels)`` for an interleaved multi-channel
         recording.
     fs : float
@@ -89,7 +103,7 @@ def export_calibration_wav(filename, samples, fs, metadata):
     filename = Path(filename)
 
     # Float32 WAV: no int16 scaling/clipping to worry about, and 1.0 in
-    # the file is exactly 1.0 Pa.
+    # the file is exactly 1.0 Pa (or V).
     wavfile.write(filename, int(fs), samples.astype(np.float32))
 
     payload = json.dumps(metadata).encode('utf-8')
