@@ -42,6 +42,13 @@ class InputRecordingSettings(CalibrationSettings):
     slot_channels = Dict().tag(persist=True)
     settings_filename = set_default('input-recording.json')
 
+    #: Subfolder of the calibration root that recordings are saved in, and
+    #: the psi paradigm that records them. Play and Record
+    #: (`PlayRecordSettings`) records the same way into its own folder,
+    #: with a paradigm that also plays a stimulus.
+    recording_subfolder = 'input-recording'
+    paradigm = 'cftscal.paradigms.input_recording'
+
     #: Bumped on every change that ready_to_record() depends on but that
     #: Enaml's `<<` binding tracer cannot see through -- it only tracks
     #: direct `obj.attr` reads executed in the traced expression's own
@@ -170,7 +177,8 @@ class InputRecordingSettings(CalibrationSettings):
                              'one letter or digit.')
 
         pathname = self._make_path(
-            'input-recording', self.group_path, generator_folder, '{date_time}',
+            self.recording_subfolder, self.group_path, generator_folder,
+            '{date_time}',
         )
         env = {'CFTSCAL_INPUT_CHANNELS': ','.join(c.input_name for c in active)}
         sensors = {}
@@ -185,5 +193,19 @@ class InputRecordingSettings(CalibrationSettings):
             'generator': self.generator.name,
             'sensors': sensors,
         }
-        self._run_cal(pathname, 'cftscal.paradigms.input_recording',
-                      env, metadata=metadata)
+        env.update(self.extra_env())
+        metadata.update(self.extra_metadata())
+        self._run_cal(pathname, self.paradigm, env, metadata=metadata)
+
+    def extra_env(self):
+        '''
+        Environment variables the paradigm needs besides the inputs'.
+        Subclasses that configure more (e.g., an output) add them here.
+        '''
+        return {}
+
+    def extra_metadata(self):
+        '''
+        Metadata saved with the recording besides the generator and sensors.
+        '''
+        return {}

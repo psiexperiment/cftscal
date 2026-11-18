@@ -446,6 +446,10 @@ EXPECTED_REQUIRED_VARS = {
         'selected_input': ['name', 'gain'],
         'selected_output': ['name'],
     },
+    # The calibration sets what the stimulus levels are in.
+    'play_record': {
+        'selected_output': ['name', 'calibration'],
+    },
 }
 
 

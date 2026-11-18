@@ -622,6 +622,22 @@ enamldef InputRecordingView(Container):
 
     attr settings
 
+    #: Where recordings are listed from and new ones go (a
+    #: `CalibrationManager` and its subfolder of the calibration root). Play
+    #: and Record (`cftscal.plugins.play_record`) reuses this view with its
+    #: own.
+    attr recording_manager = input_recording_manager
+    attr recording_subfolder = 'input-recording'
+
+    #: Columns added to the Recordings list, in the same form as its
+    #: `mapping`.
+    attr extra_columns = {}
+
+    #: Show a row picking the output (and its calibration) to play a
+    #: stimulus through. `settings` must then have `available_outputs` and
+    #: `selected_output` (see `PlayRecordSettings`).
+    attr show_output = False
+
     #: Plays the selected region (see region.Player).
     attr player = Player()
 
@@ -630,8 +646,8 @@ enamldef InputRecordingView(Container):
         if not regions:
             return
         folder = FileDialogEx.get_existing_directory(
-            self, current_path=str(input_recording_manager.loaders[0].base_path)
-            if input_recording_manager.loaders else '')
+            self, current_path=str(recording_manager.loaders[0].base_path)
+            if recording_manager.loaders else '')
         if not folder:
             return
         paths = export_regions(
@@ -822,9 +838,32 @@ enamldef InputRecordingView(Container):
                                 collection << input_tree.collection
                                 show_label = False
 
+                    Conditional:
+                        condition << show_output
+
+                        # Output, then its calibration (type, and the
+                        # speaker or nominal sensitivity), on one row.
+                        HGroup:
+                            share_layout = True
+                            align_widths = False
+                            padding = 0
+                            spacing = 5
+
+                            Label:
+                                text = 'Output'
+
+                            ObjectCombo:
+                                items << settings.available_outputs
+                                selected := settings.selected_output
+                                to_string = lambda m: m.output_label
+
+                            SensorView:
+                                sensor << settings.selected_output.generator
+                                show_label = False
+
                     GroupPathPicker:
                         plugin_settings = settings
-                        subfolder = 'input-recording'
+                        subfolder = recording_subfolder
                         auto_source = 'Generator'
                         collection << input_tree.collection
 
@@ -1041,10 +1080,11 @@ enamldef InputRecordingView(Container):
                             if 'gain' in v
                         ),
                     },
+                    **extra_columns,
                 }
 
                 collection = ObjectCollection(
-                    input_recording_manager,
+                    recording_manager,
                     [input_recording_plot.manager],
                 )
 

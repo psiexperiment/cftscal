@@ -20,6 +20,14 @@ cftscal is plugin-oriented — each equipment type gets its own workspace. They 
 
     [:octicons-arrow-right-24: Get started](input-recording.md)
 
+-   :material-speaker-play:{ .lg .middle } **Play and Record**
+
+    ---
+
+    Play a stimulus (tone, noise, chirp, click or wav file) through an output while recording from one or more inputs, e.g. to check a speaker at a microphone or to drive an IR emitter.
+
+    [:octicons-arrow-right-24: Get started](play-record.md)
+
 -   :material-speaker:{ .lg .middle } **Speaker Calibration**
 
     ---

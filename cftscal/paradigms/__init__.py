@@ -324,37 +324,62 @@ ParadigmDescription(
 
 _input_recording_sources = _input_plot_sources(active_input_channels())
 
+#: The plugins that record the inputs and show them. Shared by Input
+#: Recording and Play and Record, which records the same way.
+_input_recording_plugins = [
+    all_inputs_mixin,
+    {'manifest': PATH + 'record.RecordManifest'},
+    {
+        'manifest': CORE_PATH + 'signal_mixins.MultiSignalViewManifest',
+        'required': True,
+        'attrs': {
+            'id': 'input_signal',
+            'title': 'Time',
+            'time_span': 10,
+            'time_delay': 0.125,
+            'y_label': 'Signal (V)',
+            'sources': _input_recording_sources,
+        },
+    },
+    {
+        'manifest': CORE_PATH + 'signal_mixins.MultiSignalFFTViewManifest',
+        'required': True,
+        'attrs': {
+            'id': 'input_psd',
+            'title': 'PSD',
+            'fft_time_span': 0.25,
+            'fft_freq_lb': 500,
+            'fft_freq_ub': 50000,
+            'axis_scale': 'octave',
+            'y_label': 'Level (dB)',
+            'apply_calibration': True,
+            'sources': _input_recording_sources,
+        },
+    },
+]
+
+
 ParadigmDescription(
-    'input_recording', 'Input Recording', 'calibration', [
-        all_inputs_mixin,
-        {'manifest': PATH + 'record.RecordManifest'},
+    'input_recording', 'Input Recording', 'calibration',
+    _input_recording_plugins,
+)
+
+
+ParadigmDescription(
+    'play_record', 'Play and Record', 'calibration',
+    _input_recording_plugins + [
+        # The output, with the calibration that sets what the stimulus
+        # levels are in. PlayRecordSettings always passes both.
         {
-            'manifest': CORE_PATH + 'signal_mixins.MultiSignalViewManifest',
-            'required': True,
+            **selectable_output_mixin,
             'attrs': {
-                'id': 'input_signal',
-                'title': 'Time',
-                'time_span': 10,
-                'time_delay': 0.125,
-                'y_label': 'Signal (V)',
-                'sources': _input_recording_sources,
+                **selectable_output_mixin['attrs'],
+                'required_vars': ['name', 'calibration'],
             },
         },
-        {
-            'manifest': CORE_PATH + 'signal_mixins.MultiSignalFFTViewManifest',
-            'required': True,
-            'attrs': {
-                'id': 'input_psd',
-                'title': 'PSD',
-                'fft_time_span': 0.25,
-                'fft_freq_lb': 500,
-                'fft_freq_ub': 50000,
-                'axis_scale': 'octave',
-                'y_label': 'Level (dB)',
-                'apply_calibration': True,
-                'sources': _input_recording_sources,
-            },
-        },
+        # Required, or psi treats it as an optional plugin and leaves it
+        # out unless it's selected (no stimulus, menu or settings at all).
+        {'manifest': PATH + 'play_record.StimulusManifest', 'required': True},
     ],
 )
 

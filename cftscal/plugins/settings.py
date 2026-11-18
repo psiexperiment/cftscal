@@ -16,6 +16,7 @@ from cftscal.objects import (
     inear_manager, measurement_microphone_manager, output_manager,
     speaker_manager, starship_manager, unity_manager, CalibrationManager,
     NominalInputCalibration, NominalSpeakerCalibration, UnityInputCalibration,
+    UnityOutputCalibration,
 )
 
 from cftscal.util import resolve_io
@@ -731,6 +732,36 @@ class SpeakerCalibrationReference(MultiTypeCalibrationReference):
 
     def nominal_calibration(self):
         return NominalSpeakerCalibration(self.sensitivity)
+
+
+class PlaybackCalibrationReference(SpeakerCalibrationReference):
+    '''
+    Picks the calibration for an output a stimulus is played through when it
+    need not be a speaker (Play and Record): a calibrated speaker, a
+    'Nominal' sensitivity, or 'Unity', which puts levels in dB re 1 Vrms
+    (e.g., for an IR emitter, or a loopback).
+
+    `SpeakerCalibrationReference` leaves 'Unity' out because a speaker
+    level such as 60 dB SPL would then ask for 1000 Vrms. Here the levels
+    are labeled dB re 1 Vrms when Unity is picked (see
+    `psiaudio.calibration.BaseCalibration.get_level_unit`), and a sound card
+    refuses a stimulus beyond full scale before playing it.
+    '''
+    DEVICE_TYPES = SpeakerCalibrationReference.DEVICE_TYPES + ['Unity']
+
+    INSTANCELESS_TYPES = ('Nominal', 'Unity')
+
+    device_type = Enum(*DEVICE_TYPES).tag(persist=True)
+
+    def get_calibration(self):
+        if self.device_type == 'Unity':
+            return UnityOutputCalibration()
+        return super().get_calibration()
+
+    def is_configured(self):
+        if self.device_type == 'Unity':
+            return True
+        return super().is_configured()
 
 
 class InputSettings(PersistentSettings):

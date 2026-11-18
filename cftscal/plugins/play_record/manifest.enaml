@@ -1,0 +1,21 @@
+from cftscal.util import list_inputs, list_outputs
+from cftscal.plugins.manifest import CalibrationPluginManifest
+
+from .settings import PlayRecordSettings
+from .view import PlayRecordView
+
+
+enamldef PlayRecordManifest(CalibrationPluginManifest):
+
+    id = 'play-record'
+    title = 'Play and Record'
+    description = 'Play a stimulus through an output while recording from one or more inputs.'
+    icon = 'speaker-play'
+    help_page = 'plugins/play-record'
+
+    view_class = PlayRecordView
+    settings_class = PlayRecordSettings
+    settings_config = {
+        'inputs': list_inputs,
+        'outputs': list_outputs,
+    }

@@ -1,0 +1,25 @@
+from cftscal.objects import play_record_manager
+from cftscal.plugins.input_recording.view import InputRecordingView
+
+
+def _output_label(recording):
+    return recording.output.get('label', recording.output.get('name', ''))
+
+
+def _output_calibration(recording):
+    return recording.output.get('calibration', '')
+
+
+enamldef PlayRecordView(InputRecordingView):
+    '''
+    Input Recording's view, with a row for the output the stimulus plays
+    through, its own folder of recordings, and the output in the list of
+    recordings. The stimulus is chosen in psi's experiment window.
+    '''
+    recording_manager = play_record_manager
+    recording_subfolder = 'play-record'
+    show_output = True
+    extra_columns = {
+        'Output': {'to_str': _output_label},
+        'Output calibration': {'to_str': _output_calibration},
+    }

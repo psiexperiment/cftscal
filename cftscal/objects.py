@@ -720,6 +720,28 @@ class CFTSBaseLoader(CalibrationLoader):
 ################################################################################
 # Special calibration objects
 ################################################################################
+class UnityOutputCalibration(Calibration):
+    '''
+    Passthrough calibration for an output: levels are in dB re 1 Vrms (on a
+    sound card, re 1.0 of full scale). For playing stimuli through
+    something that has no acoustic calibration (e.g., an IR emitter, or a
+    loopback), where a level in dB SPL would be meaningless. Not backed by
+    a loader, like `NominalSpeakerCalibration`.
+    '''
+
+    name = 'Unity (dB re 1 Vrms)'
+
+    def load(self):
+        return FlatCalibration.unity()
+
+    def to_string(self):
+        return self.qualname
+
+    @classmethod
+    def from_string(cls, string):
+        return cls()
+
+
 class UnityInputCalibration(Calibration):
 
     #: Matches the one name `UnityInputCalibrationLoader` lists.
@@ -1379,6 +1401,32 @@ class CFTSInputRecordingLoader(CFTSBaseLoader):
     cal_class = CFTSInputRecording
 
 
+class CFTSPlayRecording(CFTSInputRecording):
+    '''
+    Recording made by Play and Record: the inputs, recorded while a stimulus
+    played through an output. Everything Input Recording shows works the
+    same; the output adds what played the stimulus.
+    '''
+
+    REQUIRED_METADATA = CFTSInputRecording.REQUIRED_METADATA + ('output',)
+
+    @property
+    def output(self):
+        '''
+        The output the stimulus played through: ``{'name': ..., 'label':
+        ..., 'calibration': ...}``, with the output's name and label in the
+        IO manifest and the name of its calibration. The stimulus itself
+        (waveform and settings) is saved with the data by psi.
+        '''
+        return self.metadata['output']
+
+
+class CFTSPlayRecordLoader(CFTSBaseLoader):
+
+    subfolder = 'play-record'
+    cal_class = CFTSPlayRecording
+
+
 class MatInputRecording(FileCalibration):
     '''
     A B&K PULSE recording saved as a MATLAB ``.mat`` file (the files the
@@ -1577,6 +1625,9 @@ input_recording_manager = CalibrationManager(InputRecording)
 input_recording_manager.register('cftscal.objects.CFTSInputRecordingLoader')
 input_recording_manager.register('cftscal.objects.MatInputRecordingLoader')
 
+play_record_manager = CalibrationManager(InputRecording)
+play_record_manager.register('cftscal.objects.CFTSPlayRecordLoader')
+
 inear_manager = CalibrationManager(InEar)
 inear_manager.register('cftscal.objects.CFTSInEarLoader')
 
@@ -1601,6 +1652,9 @@ def show_objects(show_calibrations):
 
     print('* Input Recordings')
     printer(input_recording_manager)
+
+    print('* Play and Record recordings')
+    printer(play_record_manager)
 
     print('* Starships')
     printer(starship_manager)

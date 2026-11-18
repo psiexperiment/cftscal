@@ -1,0 +1,196 @@
+'''
+Play a stimulus through an output while recording from one or more inputs.
+
+The paradigm behind cftscal's Play and Record workspace
+(`cftscal.plugins.play_record`). It is Input Recording (the same inputs,
+plots and saved data; see the `input_recording` paradigm) plus:
+
+* the output, configured from the environment by `objects.Output` (id
+  `selected_output`), which loads its calibration. The calibration sets what
+  the stimulus levels are in (dB SPL for a speaker, dB re 1 Vrms for unity),
+  and the levels are labeled with that unit (see psi's `LevelParameter`).
+* `StimulusManifest` below: a queued output, `stimulus`, that plays the
+  chosen stimulus over and over with a set interval between stimuli. Pick
+  the stimulus under Equipment > Outputs > Stimulus (epoch) in the
+  experiment window; its settings are in the Stimulus settings panel, and
+  psi saves both with the data. The onset of every stimulus is saved in `stimulus_onsets.csv`.
+
+A stimulus that would exceed the output's range (on a sound card, full
+scale) is refused before anything plays.
+'''
+import numpy as np
+
+from enaml.workbench.api import Extension
+from enaml.workbench.core.api import Command
+
+from psiaudio.queue import FIFOSignalQueue
+
+from psi.context.api import Parameter
+from psi.controller.api import ExperimentAction, QueuedEpochOutput
+from psi.core.enaml.api import ExperimentManifest
+from psi.data.sinks.api import TableStore
+from psi.token.primitives import (
+    BandlimitedNoise, Chirp, Click, Cos2Envelope, Tone, WavFile,
+)
+
+
+EXPERIMENT = 'play_record'
+
+#: Name of the queued output the stimulus plays on.
+STIMULUS = 'stimulus'
+
+#: The `MUXOutput` that `objects.Output` declares for the selected output
+#: (named '<id>_output'). The stimulus plays through it.
+OUTPUT_TARGET = 'selected_output_output'
+
+
+def stimulus_averages(repetitions):
+    '''
+    Number of times to queue the stimulus: `repetitions`, or without end
+    (until the experiment is stopped) when it is 0.
+    '''
+    return repetitions if repetitions > 0 else np.inf
+
+
+def configure_stimulus(event):
+    '''
+    Queue the stimulus with the settings chosen in the experiment window.
+
+    Runs once the engines are configured, when the stimulus output is
+    connected to its channel (so the stimulus can be checked against the
+    channel's range) and before anything plays.
+    '''
+    controller = event.workbench.get_plugin('psi.controller')
+    context = event.workbench.get_plugin('psi.context')
+    data = event.workbench.get_plugin('psi.data')
+
+    output = controller.get_output(STIMULUS)
+    output.queue = FIFOSignalQueue()
+    output.queue.set_fs(output.fs)
+
+    onsets = data.find_sink('stimulus_onsets')
+
+    def record_onset(info):
+        onsets.process_table({'t0': info['t0'], 'duration': info['duration']})
+
+    output.connect(record_onset, 'added')
+
+    def stop_when_done(change):
+        # Fires from the audio thread once the last stimulus has been
+        # queued; hand off without waiting.
+        controller.invoke_actions(f'{STIMULUS}_end', wait=False)
+
+    output.observe('complete', stop_when_done)
+
+    repetitions = context.get_value(f'{STIMULUS}_repetitions')
+    iti = context.get_value(f'{STIMULUS}_iti_duration')
+    output.add_setting(context.get_values(),
+                       averages=stimulus_averages(repetitions),
+                       iti_duration=iti)
+
+
+enamldef StimulusManifest(ExperimentManifest): manifest:
+    '''
+    A stimulus, chosen and set in the experiment window, played over and over
+    through the selected output.
+    '''
+
+    id = EXPERIMENT + '_stimulus'
+
+    Extension:
+        id = manifest.id + '.tokens'
+        point = 'psi.token.tokens'
+
+        Cos2Envelope:
+            name = 'tone_burst'
+            label = 'tone'
+            hide = ['start_time']
+            Tone:
+                hide = ['phase', 'polarity']
+
+        Cos2Envelope:
+            name = 'noise_burst'
+            label = 'noise'
+            hide = ['start_time']
+            BandlimitedNoise:
+                pass
+
+        Chirp:
+            name = 'chirp'
+            label = 'chirp'
+
+        Click:
+            name = 'click'
+            label = 'click'
+
+        WavFile:
+            name = 'wav_file'
+            label = 'wav file'
+
+    Extension:
+        id = manifest.id + '.io'
+        point = 'psi.controller.io'
+
+        QueuedEpochOutput:
+            name = STIMULUS
+            label = 'Stimulus'
+            target_name = OUTPUT_TARGET
+            # Pick the stimulus from Equipment > Outputs; this is the one
+            # used until a different one is picked (and saved).
+            configurable = True
+            token = workbench.get_plugin('psi.token').get_token('tone_burst')
+            auto_decrement = True
+
+    Extension:
+        id = manifest.id + '.context'
+        point = 'psi.context.items'
+
+        # The 'stimulus' group itself is declared by the output (with the
+        # stimulus's own settings).
+        Parameter:
+            name = f'{STIMULUS}_iti_duration'
+            label = 'interval between stimuli (s)'
+            compact_label = 'ITI'
+            default = 0.1
+            scope = 'experiment'
+            group_name = STIMULUS
+
+        Parameter:
+            name = f'{STIMULUS}_repetitions'
+            label = 'repetitions (0 = until stopped)'
+            compact_label = 'reps'
+            default = 0
+            scope = 'experiment'
+            group_name = STIMULUS
+
+    Extension:
+        id = manifest.id + '.data'
+        point = 'psi.data.sinks'
+
+        TableStore:
+            name = 'stimulus_onsets'
+
+    Extension:
+        id = manifest.id + '.commands'
+        point = 'enaml.workbench.core.commands'
+
+        Command:
+            id = manifest.id + '.configure_stimulus'
+            handler = configure_stimulus
+
+    Extension:
+        id = manifest.id + '.actions'
+        point = 'psi.controller.actions'
+
+        ExperimentAction:
+            event = 'engines_configured'
+            command = manifest.id + '.configure_stimulus'
+
+        ExperimentAction:
+            event = 'experiment_start'
+            command = f'{STIMULUS}.start'
+            kwargs = {'delay': 0.5}
+
+        ExperimentAction:
+            event = f'{STIMULUS}_end'
+            command = 'psi.controller.stop'

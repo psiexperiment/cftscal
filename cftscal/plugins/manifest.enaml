@@ -32,6 +32,7 @@ TO_REGISTER = [
     ('cftscal.plugins.microphone_generic.manifest', 'GenericMicrophoneManifest'),
     ('cftscal.plugins.speaker.manifest',            'SpeakerManifest'),
     ('cftscal.plugins.input_recording.manifest',    'InputRecordingManifest'),
+    ('cftscal.plugins.play_record.manifest',        'PlayRecordManifest'),
     ('cftscal.plugins.ir_sensor.manifest',          'IRSensorManifest'),
     ('cftscal.plugins.input_amplifier.manifest',    'InputAmplifierManifest'),
     ('cftscal.plugins.starship.manifest',           'StarshipManifest'),
