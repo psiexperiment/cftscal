@@ -195,8 +195,13 @@ def test_recording_reads_samples_on_demand(tmp_path):
     np.testing.assert_allclose(signal[0], right)
     assert signal.shape == (1, len(right))
     assert signal.duration == pytest.approx(0.5)
-    # Already in pascals.
-    np.testing.assert_allclose(signal.get_calibration().get_level(signal[0]), right)
+    # Already in pascals: unchanged, and reported as pascals (dB SPL), not
+    # volts.
+    calibration = signal.get_calibration()
+    np.testing.assert_allclose(calibration.get_level(signal[0]), right)
+    from cftscal.units import PRESSURE, signal_units
+    assert signal_units(calibration) is PRESSURE
+    assert calibration.get_level_unit() == 'dB SPL'
     with pytest.raises(AttributeError):
         recording.Channel_3_Data
 

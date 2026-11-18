@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 from scipy import io
 
+from psiaudio import util
 from psiaudio.calibration import FlatCalibration
 
 
@@ -284,8 +285,14 @@ class MatSignal:
         return self.shape[-1] / self.fs
 
     def get_calibration(self):
-        '''Unity: the samples are already in pascals.'''
-        return FlatCalibration.unity()
+        '''
+        The samples are already in pascals (B&K PULSE saves them that way),
+        so a calibration that leaves them unchanged (1.0 is 1 Pa) but says
+        they are in pascals: levels are dB SPL. Not
+        `FlatCalibration.unity()`, which leaves them unchanged too but means
+        volts (dB re 1 V), which would put every level ~94 dB too low.
+        '''
+        return FlatCalibration.from_spl(util.patodb(1.0))
 
 
 class MatRecording:
