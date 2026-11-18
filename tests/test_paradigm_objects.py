@@ -461,3 +461,29 @@ def test_paradigm_required_vars(paradigm_name):
             continue
         required_vars[plugin.manifest.id] = plugin.manifest.required_vars
     assert required_vars == EXPECTED_REQUIRED_VARS[paradigm_name]
+
+
+def test_ir_sensor_strobes_the_selected_output():
+    # StrobedIR has to target the output `objects.Output` declares. It used
+    # to target the Output's id, 'selected_output', which stopped being a
+    # valid target when that output was renamed '<id>_output', and the
+    # paradigm then failed at start ("Unknown target selected_output").
+    import cftscal.paradigms  # noqa: F401
+    from psi.controller.api import MUXOutput
+    from psi.experiment.api import paradigm_manager
+
+    paradigm = paradigm_manager.paradigms['ir_sensor']
+    outputs = set()
+    strobed = None
+    for plugin in paradigm.plugins:
+        if plugin._manifest == 'cftscal.paradigms.objects.Output':
+            def scan(node):
+                for child in node.children:
+                    if isinstance(child, MUXOutput):
+                        outputs.add(child.name)
+                    scan(child)
+            scan(plugin.manifest)
+        elif plugin._manifest == 'cftscal.paradigms.ir_sensor.StrobedIR':
+            strobed = plugin.manifest
+    assert outputs == {'selected_output_output'}
+    assert strobed.output_names == ['selected_output_output']

@@ -368,7 +368,9 @@ ParadigmDescription(
             'manifest': PATH + 'ir_sensor.StrobedIR',
             'required': 'True',
             'attrs': {
-                'output_names': ['selected_output'],
+                # The MUXOutput `objects.Output` declares for the
+                # selected output (named '<id>_output').
+                'output_names': ['selected_output_output'],
                 'input_names': ['selected_input'],
             },
         },

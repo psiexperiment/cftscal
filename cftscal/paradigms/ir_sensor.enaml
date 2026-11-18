@@ -58,14 +58,6 @@ enamldef IRSensorManifest(RecordManifest):
     continuous_inputs = ['selected_input_raw']
 
     Extension:
-        id = EXPERIMENT + '_io'
-        point = 'psi.controller.io'
-
-        ContinuousCallbackOutput:
-            target_name = 'selected_output'
-            name = 'wavegen'
-
-    Extension:
         id = EXPERIMENT + '_commands'
         point = 'enaml.workbench.core.commands'
         Command:
@@ -100,11 +92,14 @@ enamldef StrobedIR(ExperimentManifest): manifest:
     '''
     Defines an IR where the emitter is strobed at a given frequency.
 
-    Input and output names must match the channel names.
+    Input and output names must name something the IO can connect to: a
+    hardware channel (e.g., 'hw_ao::ir_emitter') or an output another plugin
+    declares (e.g., 'selected_output_output', the `MUXOutput` that
+    `objects.Output` declares for id 'selected_output').
     '''
     id = 'strobed_ir'
 
-    attr output_names = ['selected_output']
+    attr output_names = ['selected_output_output']
     attr input_names = ['selected_input']
     attr frequency = 500
 
