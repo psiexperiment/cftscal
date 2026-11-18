@@ -40,6 +40,9 @@ def test_launcher_lookups(manifest):
     assert list(util.list_measurement_microphone_connections().values()) == ['cal_microphone']
     assert list(util.list_connections('hw_ai', 'generic_microphone').values()) == ['microphone_1']
     assert list(util.list_input_amplifier_connections().values()) == ['eeg']
+    # cftscal's IR Sensor workspace.
+    assert list(util.list_connections('hw_ao', 'ir_emitter').values()) == ['ir_emitter']
+    assert list(util.list_connections('hw_ai', 'ir_sensor').values()) ==         ['np_contact', 'resp_contact_1', 'resp_contact_2']
 
 
 @pytest.mark.parametrize('type_code, name', [

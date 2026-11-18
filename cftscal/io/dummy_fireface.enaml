@@ -196,18 +196,22 @@ enamldef IOManifest(PluginManifest): manifest:
                 channel = 6
                 name = 'ir_emitter'
                 label = 'IR emitter'
+                supported_devices = ['ir_emitter']
             Input:
                 channel = 8
                 name = 'np_contact'
                 label = 'Nose-poke IR'
+                supported_devices = ['ir_sensor']
             Input:
                 channel = 9
                 name = 'resp_contact_1'
                 label = 'Response 1 IR'
+                supported_devices = ['ir_sensor']
             Input:
                 channel = 10
                 name = 'resp_contact_2'
                 label = 'Response 2 IR'
+                supported_devices = ['ir_sensor']
 
             # abts: rewards and lights (psibehavior's reward, cue and
             # timeout plugins), as software digital outputs.

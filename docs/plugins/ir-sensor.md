@@ -6,6 +6,8 @@ Unlike the other workspaces, this isn't computing a sensitivity value — it's a
 
 Launch CFTSCal and select the IR Sensor Calibration workspace.
 
+The workspace only appears when the hardware has at least one output that can drive an IR emitter and one input that can read an IR detector. With the hardware set to a sound card, every analog output and input qualifies, so pick the ones the emitter and detector are wired to. A custom IO manifest has to list `ir_emitter` and `ir_sensor` in the `supported_devices` of those channels.
+
 ## Recording
 
 | Field | What it means |
