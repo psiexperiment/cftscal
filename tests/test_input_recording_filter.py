@@ -405,3 +405,33 @@ def test_dba_row_follows_the_a_weighting_settings(manager):
     assert dba_drop() > 12
     manager.exact_a_weighting = True
     assert dba_drop() == pytest.approx(-_iec_a_weighting_db(16000), abs=0.02)
+
+
+def test_analysis_table_survives_teardown(qt_app, tmp_path, monkeypatch):
+    # Qt asks the Analysis table for its row labels and colors while the
+    # view is being destroyed (e.g., switching workspaces), after enaml has
+    # cleared the view's names. Looking up `input_recording_plot` there
+    # raised NameError over and over.
+    monkeypatch.setenv('CFTSCAL_ROOT', str(tmp_path))
+    with enaml.imports():
+        from enaml.widgets.api import Window
+        from cftscal.plugins.input_recording.view import InputRecordingView
+    from cftscal.plugins.input_recording.settings import InputRecordingSettings
+    view = InputRecordingView(settings=InputRecordingSettings({'Ch 0': 'ai0'}))
+    window = Window()
+    view.set_parent(window)
+    window.show()
+    table, = [w for w in view.traverse() if type(w).__name__ == 'ListDictTable']
+    canvas, = [w for w in view.traverse() if type(w).__name__ == 'PGCanvas']
+    canvas.manager.analysis = [
+        {'color': 'red', 'recording': 'r', 'channel': 'Ch 0', 'duration': 1,
+         'rms': 94.0, 'dba': 94.0, 'pe': 94.0, 'peak': 97.0, 'max_pa': 1.4,
+         'min_pa': -1.4, 'units': PRESSURE},
+    ]
+    window.close()
+    view.destroy()
+    assert table.get_row_label(2) == 'dB SPL'
+    assert table.get_cell_color(0, 0) == 'red'
+    # Out of range (the model can be asked before the data catches up).
+    assert table.get_row_label(99) == ''
+    assert table.get_cell_color(0, 5) == 'white'

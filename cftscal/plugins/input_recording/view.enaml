@@ -1212,10 +1212,16 @@ enamldef InputRecordingView(Container):
                     visible << input_recording_plot.manager.emulate_measure_sound
                     text = 'Emulating Measure Sound: values are calculated as Measure Sound does.'
                 ListDictTable: analysis_table:
+                    # The plot's analysis, kept on the table: Qt asks for
+                    # row labels and cell colors while the view is being
+                    # torn down (e.g., switching workspaces), after enaml
+                    # has cleared names such as `input_recording_plot`, so
+                    # get_row_label/get_cell_color must only use `self`.
+                    attr analysis << input_recording_plot.manager.analysis
                     # Transposed: a row per measurement, a column per
                     # recorded channel (see transpose_analysis).
-                    attr layout << transpose_analysis(
-                        input_recording_plot.manager.analysis)
+                    attr layout << transpose_analysis(analysis)
+                    attr row_labels << analysis_row_labels(analysis)
                     stretch_last_section = False
                     # The columns change as recordings are ticked, so
                     # there's no fixed order to drag them into.
@@ -1226,9 +1232,11 @@ enamldef InputRecordingView(Container):
                     column_info << layout[1]
 
                     get_row_label => (row_index):
-                        return ANALYSIS_ROWS[row_index][1]
+                        labels = self.row_labels
+                        return labels[row_index] if row_index < len(labels) else ''
 
                     get_cell_color => (row, column):
-                        if row != 0:
+                        analysis = self.analysis
+                        if row != 0 or column >= len(analysis):
                             return 'white'
-                        return input_recording_plot.manager.analysis[column]['color']
+                        return analysis[column]['color']
