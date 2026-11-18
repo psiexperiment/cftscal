@@ -3,14 +3,14 @@ One-off cleanup script, specific to labs that run Thevenin-equivalent
 calibrations for their starships.
 
 A Thevenin-equivalent calibration uses a special-case coupler (named with a
-``TH-`` prefix, e.g. ``TH-32``) that isn't a normal in-ear coupler -- it's
+``TH-`` prefix, e.g. ``TH-32``, or ``TH3-`` for the brass tube set) that isn't a normal in-ear coupler -- it's
 only used to compute the starship's Thevenin equivalent circuit, not to
 calibrate an actual test coupler. Historically these were recorded straight
 into the regular ``inear/<starship>/`` tree alongside real coupler
 calibrations, making it hard to tell them apart at a glance.
 
-This script finds every inear calibration whose ``coupler`` metadata starts
-with ``TH-`` and moves it to ``inear/Thevenin/<starship>/<timestamp>/``,
+This script finds every inear calibration whose ``coupler`` metadata is a
+Thevenin tube (see `cftscal.thevenin.design_frequency`) and moves it to ``inear/Thevenin/<starship>/<timestamp>/``,
 mirroring the layout used everywhere else in the calibration tree (device ID
 as the master folder). It is separate from :mod:`cftscal.migrate_metadata`
 -- that script's per-run enrichment applies uniformly across every lab;
@@ -33,14 +33,22 @@ Run with::
 import argparse
 import json
 from pathlib import Path
+import re
+
+from cftscal.thevenin import THEVENIN_COUPLER_PATTERN
 
 
-THEVENIN_COUPLER_PREFIX = 'TH-'
+def is_thevenin_coupler(coupler):
+    '''
+    True if `coupler` names a Thevenin calibration tube: ``TH-<kHz>`` or,
+    for another tube set, ``TH<n>-<kHz>`` (e.g. ``TH-32``, ``TH3-5p6``).
+    '''
+    return re.fullmatch(THEVENIN_COUPLER_PATTERN, coupler or '') is not None
 
 
 def move_thevenin_calibrations(root, dry_run=False):
     '''
-    Move every inear calibration whose coupler starts with ``TH-`` under
+    Move every inear calibration whose coupler is a Thevenin tube under
     ``<root>/inear/`` into ``<root>/inear/Thevenin/<starship>/<timestamp>/``.
 
     Parameters
@@ -84,7 +92,7 @@ def move_thevenin_calibrations(root, dry_run=False):
             continue
 
         coupler = metadata.get('coupler', '')
-        if not coupler.startswith(THEVENIN_COUPLER_PREFIX):
+        if not is_thevenin_coupler(coupler):
             continue
 
         starship = metadata.get('starship')

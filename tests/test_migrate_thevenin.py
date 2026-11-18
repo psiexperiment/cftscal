@@ -136,3 +136,20 @@ class TestMoveTheveninCalibrations:
         assert counts == _counts(moved=2)
         assert (tmp_path / 'inear' / 'Thevenin' / 'MMM0' / '20260701-111111').exists()
         assert (tmp_path / 'inear' / 'Thevenin' / 'MMM1' / '20260701-222222').exists()
+
+
+def test_brass_tube_set_is_moved(tmp_path):
+    _make_inear_cal(tmp_path, 'MMM5', '20241016-103725', 'TH3-11p3')
+    counts = mt.move_thevenin_calibrations(tmp_path)
+    assert counts == _counts(moved=1)
+    assert (tmp_path / 'inear' / 'Thevenin' / 'MMM5' / '20241016-103725').exists()
+
+
+def test_is_thevenin_coupler():
+    assert mt.is_thevenin_coupler('TH-32')
+    assert mt.is_thevenin_coupler('TH-5p6')
+    assert mt.is_thevenin_coupler('TH3-22p6')
+    assert not mt.is_thevenin_coupler('C1')
+    assert not mt.is_thevenin_coupler('TH-')
+    assert not mt.is_thevenin_coupler('ETH-5')
+    assert not mt.is_thevenin_coupler('')
