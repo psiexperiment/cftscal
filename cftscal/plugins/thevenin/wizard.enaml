@@ -1,0 +1,207 @@
+'''
+The Thevenin calibration wizard: a dialog that walks the user through the
+tubes of a set, recording each twice, then fits and saves the source.
+
+All the work is done by `TheveninSession` (session.py); this only shows it.
+Closing the wizard ends the session. Its recordings are kept, but nothing
+is resumed: the next calibration starts from the first tube.
+'''
+from enaml.core.api import Conditional, Looper
+from enaml.layout.api import hbox, spacer, vbox
+from enaml.stdlib.message_box import warning
+from enaml.widgets.api import (
+    CheckBox, Container, Dialog, Form, HGroup, Label, PushButton, Stack,
+    StackItem,
+)
+
+from psi.data.plots_manifest import PGCanvas
+
+from cftscal import thevenin as th
+
+from ..branding import load_app_icon
+from .plots import FitPlots, TubePlot
+from .text import (
+    INTRODUCTION, check_rows, fit_summary, heading, rejected_text,
+    session_summary,
+    tube_heading, tube_instructions, tubes_with_problems,
+)
+
+
+
+def go_to_fit(session, fit_plots):
+    '''
+    Fit the tubes that are done and show the fit page. Fitted again every
+    time, since tubes may have been recorded again or left out.
+    '''
+    if session.can_fit():
+        session.fit()
+    else:
+        session.source = None
+        session.checks = None
+    fit_plots.update(session.source)
+    session.page = session.fit_page
+
+
+enamldef NavigationButtons(HGroup): nav:
+    '''
+    The buttons at the bottom of every page of the wizard: Back, Next (or
+    what the page does next) and Close.
+    '''
+    attr session
+    #: The wizard, which Close closes.
+    attr dialog
+    attr next_enabled = True
+    attr next_text = 'Next >'
+    event next_clicked
+    padding = 0
+    leading_spacer = spacer(0)
+
+    PushButton:
+        text = '< Back'
+        enabled << session.page > 0
+        clicked ::
+            session.page -= 1
+    PushButton:
+        text << next_text
+        enabled << next_enabled
+        clicked ::
+            nav.next_clicked = True
+    PushButton:
+        text = 'Close'
+        clicked ::
+            dialog.close()
+
+
+enamldef TheveninWizard(Dialog): wizard:
+    '''
+    Walks the user through one Thevenin calibration (`session`).
+    '''
+    attr session
+    attr fit_plots = FitPlots()
+    title = 'Thevenin calibration of ' + session.starship
+    icon = load_app_icon()
+    modality = 'application_modal'
+
+    func record_tube(tube):
+        try:
+            session.record(tube)
+        except Exception as e:
+            warning(wizard, 'Recording failed', str(e))
+
+    func save_source():
+        try:
+            session.accept()
+        except Exception as e:
+            warning(wizard, 'Could not save', str(e))
+        else:
+            wizard.close()
+
+    Container:
+        # Listing the children in a vbox keeps Enaml's default layout: a
+        # constraints list on its own replaces it.
+        constraints = [
+            vbox(stack),
+            width >= 950,
+            height >= 720,
+        ]
+
+        Stack: stack:
+            index << session.page
+
+            StackItem:
+                Container:
+                    # The buttons at the bottom, where they are on the other
+                    # pages.
+                    constraints = [
+                        vbox(title, summary, introduction, spacer, buttons),
+                    ]
+                    Label: title:
+                        text = heading('Thevenin calibration')
+                    Label: summary:
+                        text = session_summary(session)
+                    Label: introduction:
+                        text = INTRODUCTION
+                    NavigationButtons: buttons:
+                        session = wizard.session
+                        dialog = wizard
+                        next_text = 'Start >'
+                        next_clicked ::
+                            session.page = 1
+
+            Looper:
+                iterable << session.tubes
+
+                StackItem:
+                    attr tube = loop_item
+                    attr tube_plot = TubePlot(loop_item)
+
+                    Container:
+                        Label:
+                            text = tube_heading(loop_index, len(session.tubes), tube)
+                        Label:
+                            text = tube_instructions(tube)
+                        HGroup:
+                            padding = 0
+                            trailing_spacer = spacer(0)
+                            PushButton:
+                                text = 'Record'
+                                enabled << not tube.skipped
+                                clicked ::
+                                    wizard.record_tube(tube)
+                            CheckBox:
+                                text = 'Leave this tube out'
+                                checked := tube.skipped
+                        Label:
+                            text << tube.status
+                        Label:
+                            # The result of the last recording, e.g. why it
+                            # was not used.
+                            text << session.message
+                            visible << bool(session.message)
+                        Label:
+                            text << rejected_text(tube.rejected)
+                            visible << bool(tube.rejected)
+                        PGCanvas:
+                            component << tube_plot.component
+                            constraints = [height >= 380]
+                        NavigationButtons:
+                            session = wizard.session
+                            dialog = wizard
+                            next_enabled << tube.complete or tube.skipped
+                            next_clicked ::
+                                if session.page < len(session.tubes):
+                                    session.page += 1
+                                else:
+                                    go_to_fit(session, fit_plots)
+
+            StackItem:
+                Container:
+                    Label:
+                        text = heading('Fitted source')
+                    Label:
+                        text << fit_summary(session, session.source,
+                                            session.checks, session.fit_error)
+                    Looper:
+                        iterable << check_rows(session.checks)
+                        Label:
+                            text = loop_item
+                    HGroup:
+                        padding = 0
+                        trailing_spacer = spacer(0)
+                        Looper:
+                            iterable << tubes_with_problems(session.tubes,
+                                                            session.checks)
+                            PushButton:
+                                text = 'Record ' + loop_item.coupler + ' again'
+                                clicked ::
+                                    session.page = session.tubes.index(loop_item) + 1
+                    PGCanvas:
+                        component = fit_plots.component
+                        constraints = [height >= 480]
+                    NavigationButtons:
+                        session = wizard.session
+                        dialog = wizard
+                        next_text = 'Accept and save'
+                        next_enabled << session.source is not None
+                        next_clicked ::
+                            wizard.save_source()

@@ -1,0 +1,19 @@
+from cftscal.util import list_starship_connections
+from ..manifest import CalibrationPluginManifest
+from .settings import TheveninCalibrationSettings
+from .view import TheveninView
+
+
+enamldef TheveninManifest(CalibrationPluginManifest): manifest:
+
+    id = 'thevenin'
+    title = 'Thevenin Calibration'
+    description = "Measure a starship's source pressure and impedance in a set of calibration tubes."
+    icon = 'test-tube'
+    help_page = 'plugins/thevenin'
+
+    view_class = TheveninView
+    settings_class = TheveninCalibrationSettings
+    settings_config = {
+        'starship_connections': list_starship_connections,
+    }

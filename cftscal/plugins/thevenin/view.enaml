@@ -1,0 +1,241 @@
+from enaml.core.api import Conditional, Looper
+from enaml.layout.api import (
+    align, hbox, spacer, vbox, AreaLayout, HSplitLayout, TabLayout,
+    VSplitLayout
+)
+from enaml.stdlib.fields import FloatField
+from enaml.stdlib.message_box import warning
+from enaml.widgets.api import (
+    Container, DockArea, DockItem, Form, Label, ObjectCombo, PushButton,
+    VGroup,
+)
+
+from psi.data.plots_manifest import PGCanvas
+
+from cftscal import thevenin as th
+from cftscal.objects import thevenin_manager
+from cftscal.plugins.widgets import CalibratedObjects, ObjectCollection
+
+from .plots import (
+    FitErrorPlotManager, SourceImpedancePlotManager, SourcePressurePlotManager,
+)
+from .wizard import TheveninWizard
+
+
+def accuracy_text(calibration):
+    accuracy = getattr(calibration, 'accuracy', {})
+    if not accuracy:
+        return ''
+    return f'{accuracy["median_fit_residual"]:.1e}'
+
+
+def no_starships_text(starship):
+    '''
+    Why the starship drop-down is empty, if it is.
+    '''
+    if starship.available_starships:
+        return ''
+    return ('No calibrated starships found. Calibrate one in Starship\n'
+            'Calibration first: its microphone calibration is needed.')
+
+
+def tube_set_text(calibration):
+    name = getattr(calibration, 'tube_set', '')
+    tube_set = th.TUBE_SETS.get(name)
+    return tube_set.label if tube_set is not None else name
+
+
+enamldef TheveninView(Container):
+
+    attr settings
+    attr pressure_manager = SourcePressurePlotManager()
+    attr impedance_manager = SourceImpedancePlotManager()
+    attr error_manager = FitErrorPlotManager()
+
+    func calibrate(starship):
+        try:
+            session = settings.new_session(starship)
+        except (ValueError, LookupError) as exc:
+            warning(self, 'Cannot calibrate', str(exc))
+            return
+        wizard = TheveninWizard(self, session=session)
+        wizard.exec_()
+        if session.accepted:
+            thevenin_tree.collection.update_groups()
+
+    DockArea: area:
+        layout = AreaLayout(
+            HSplitLayout(
+                VSplitLayout(
+                    'settings',
+                    'thevenin_list',
+                    sizes=[25, 200],
+                ),
+                TabLayout(
+                    'pressure_plot',
+                    'impedance_plot',
+                    'error_plot',
+                ),
+                sizes=[150, 900],
+            ),
+        )
+
+        DockItem:
+            name = 'settings'
+            title = 'Settings'
+            closable = False
+            stretch = 0
+
+            Conditional:
+                condition << settings is None
+
+                Container:
+                    Label:
+                        text = 'No starships found on system. View mode only.'
+
+            Conditional:
+                condition << settings is not None
+
+                Container:
+                    Form:
+                        padding = 0
+                        Label:
+                            text = 'Tube set'
+                        ObjectCombo:
+                            items = list(th.TUBE_SETS)
+                            to_string = lambda name: th.TUBE_SETS[name].label
+                            selected := settings.tube_set
+                        Label:
+                            text = 'Temperature (°C)'
+                        FloatField:
+                            value := settings.temperature
+
+                    Looper:
+                        iterable << settings.starship_connections
+
+                        Container:
+                            attr starship = loop_item
+                            padding = 0
+                            constraints = [
+                                vbox(
+                                    hbox(connection_label, starship_select,
+                                         starship_gain, gain_label),
+                                    hbox(output_select, spacer(0), cal_start),
+                                    no_starships,
+                                ),
+                                align('v_center', connection_label,
+                                      starship_select, starship_gain,
+                                      gain_label),
+                                align('left', starship_select, output_select),
+                            ]
+
+                            Label: connection_label:
+                                text = starship.connection_label
+
+                            ObjectCombo: starship_select:
+                                items = starship.available_starships
+                                selected := starship.starship
+                                tool_tip = ('Starships with a probe-tube '
+                                            'microphone calibration (from '
+                                            'Starship Calibration).')
+
+                            Label: no_starships:
+                                text = no_starships_text(starship)
+
+                            ObjectCombo: starship_gain:
+                                items = [20, 40]
+                                selected := starship.gain
+
+                            Label: gain_label:
+                                text = 'dB gain'
+
+                            ObjectCombo: output_select:
+                                items = ['primary', 'secondary']
+                                selected := starship.output
+
+                            PushButton: cal_start:
+                                text = 'Calibrate…'
+                                enabled << bool(starship.starship)
+                                clicked ::
+                                    calibrate(starship)
+
+        DockItem:
+            name = 'pressure_plot'
+            title = 'Source pressure'
+            closable = False
+            stretch = 10
+
+            Container:
+                PGCanvas:
+                    component << pressure_manager.component
+
+        DockItem:
+            name = 'impedance_plot'
+            title = 'Source impedance'
+            closable = False
+            stretch = 10
+
+            Container:
+                PGCanvas:
+                    component << impedance_manager.component
+
+        DockItem:
+            name = 'error_plot'
+            title = 'Fit residual'
+            closable = False
+            stretch = 10
+
+            Container:
+                PGCanvas:
+                    component << error_manager.component
+
+        DockItem:
+            name = 'thevenin_list'
+            title = 'Calibrations'
+            closable = False
+            stretch = 0
+
+            VGroup:
+                CalibratedObjects: thevenin_tree:
+                    padding = 0
+                    mapping = {
+                        'Starship': {
+                            'groupby': True,
+                            'id': True,
+                            'to_str': lambda x: getattr(x, 'name', ''),
+                        },
+                        'Device': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': lambda x: getattr(x, 'starship', ''),
+                        },
+                        'Output': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': lambda x: getattr(x, 'output', ''),
+                        },
+                        'Tubes': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': tube_set_text,
+                        },
+                        'Starship Channel': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': lambda x: getattr(x, 'starship_channel', ''),
+                        },
+                        'Gain': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': lambda x: f'{x.gain:g} dB' if getattr(x, 'gain', None) is not None else '',
+                        },
+                        'Fit residual': {
+                            'groupby': False,
+                            'id': False,
+                            'to_str': accuracy_text,
+                        },
+                    }
+                    collection = ObjectCollection(
+                        thevenin_manager,
+                        [pressure_manager, impedance_manager, error_manager],
+                    )

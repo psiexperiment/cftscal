@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -127,3 +129,110 @@ def test_too_few_tubes():
     tubes, _ = make_tubes()
     with pytest.raises(ValueError, match='at least 3'):
         thevenin.fit_thevenin(tubes[:2])
+
+
+################################################################################
+# Calibration protocol and checks
+################################################################################
+def test_protocol_signature_matches_tube_set():
+    assert thevenin.SIGNATURE == SIGNATURE
+    for tube_set in thevenin.TUBE_SETS.values():
+        couplers = [c for c, _, _ in tube_set.tubes]
+        assert couplers == [f'{tube_set.prefix}{f}' for f, _ in thevenin.NOMINAL_TUBES]
+        for coupler, F, L in tube_set.tubes:
+            # The design frequency is the half-wave resonance of the nominal
+            # length.
+            assert Air().c / (2 * L) == pytest.approx(F, rel=0.02)
+            assert thevenin.design_frequency(coupler) == F
+
+
+def test_signature_matches():
+    assert thevenin.signature_matches(SIGNATURE)
+    # Read back from a file: rounded, and the window capitalized
+    assert thevenin.signature_matches((250.0000001, 50000, 0.02, 'Hann', 0.001, -40.0))
+    assert not thevenin.signature_matches(SIGNATURE[:-1] + (-50,))
+    assert not thevenin.signature_matches(SIGNATURE[:3] + ('boxcar',) + SIGNATURE[4:])
+    assert not thevenin.signature_matches(SIGNATURE[:-1])
+
+
+def _scaled(r, scale, path=None):
+    '''
+    A copy of recording `r` with its response multiplied by `scale`.
+    '''
+    path = path or r.path
+    return ChirpResponse(**{**vars(r), 'P': r.P * scale, 'path': path, 'runs': [path]})
+
+
+def test_repeat_difference():
+    tubes, _ = make_tubes()
+    _, r = tubes[1]
+    assert thevenin.repeat_difference(r, r) == -np.inf or \
+        thevenin.repeat_difference(r, r) < -200
+    # 10% larger: difference is 0.1 / 1.05 of the mean, about -20.4 dB
+    d = thevenin.repeat_difference(r, _scaled(r, 1.1))
+    assert d == pytest.approx(20 * np.log10(0.1 / 1.05), abs=0.01)
+
+
+def test_best_pair():
+    tubes, _ = make_tubes()
+    _, r = tubes[1]
+    responses = [r, _scaled(r, 1.5), _scaled(r, 1.01)]
+    i, j, difference = thevenin.best_pair(responses)
+    assert (i, j) == (0, 2)
+    assert difference < thevenin.REPEAT_TOLERANCE_DB
+    with pytest.raises(ValueError):
+        thevenin.best_pair([r])
+
+
+def test_average_responses():
+    tubes, _ = make_tubes()
+    _, r = tubes[1]
+    a = _scaled(r, 1.0, path='tubes/TH-8/run1')
+    b = _scaled(r, 1.2, path='tubes/TH-8/run2')
+    mean = thevenin.average_responses([a, b])
+    np.testing.assert_allclose(mean.P.values, r.P.values * 1.1)
+    # Independent noise: the noise of the mean is 1 / sqrt(2) of each
+    np.testing.assert_allclose(mean.noise.values, r.noise.values / np.sqrt(2))
+    assert mean.runs == ['tubes/TH-8/run1', 'tubes/TH-8/run2']
+    assert Path(mean.path) == Path('tubes/TH-8')
+
+    with pytest.raises(ValueError, match='signature'):
+        other = ChirpResponse(**{**vars(b), 'signature': SIGNATURE[:-1] + (-50,)})
+        thevenin.average_responses([a, other])
+
+
+def test_snr_fraction():
+    tubes, _ = make_tubes()
+    _, r = tubes[1]
+    assert r.snr_fraction() == 1
+    noisy = ChirpResponse(**{**vars(r), 'noise': r.noise * 0 + np.abs(r.P).max()})
+    assert noisy.snr_fraction() < thevenin.MIN_SNR_FRACTION
+
+
+def test_fitted_source_lists_every_run():
+    tubes, _ = make_tubes()
+    averaged = []
+    for F, r in tubes:
+        a = _scaled(r, 1, path=f'{r.coupler}/run1')
+        b = _scaled(r, 1, path=f'{r.coupler}/run2')
+        averaged.append((F, thevenin.average_responses([a, b])))
+    src = thevenin.fit_thevenin(averaged)
+    assert len(src.tube_paths) == 2 * len(tubes)
+
+
+def test_tube_checks(fitted):
+    src, _ = fitted
+    checks = thevenin.tube_checks(src)
+    assert list(checks.index) == DESIGN_FREQS
+    assert (checks['problem'] == '').all()
+    np.testing.assert_allclose(checks['length_ratio'], 1, atol=0.05)
+
+
+def test_tube_checks_flags_wrong_tube():
+    # The 8 kHz tube was recorded where the 11.3 kHz tube should have been.
+    tubes, _ = make_tubes()
+    wrong = [(F, r) for F, r in tubes if F != 11.3e3]
+    wrong = [(11.3e3 if F == 8e3 else F, r) for F, r in wrong]
+    src = thevenin.fit_thevenin(sorted(wrong, key=lambda t: t[0]))
+    checks = thevenin.tube_checks(src)
+    assert checks.loc[11.3e3, 'problem'] != ''

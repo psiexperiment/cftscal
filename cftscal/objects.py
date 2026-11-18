@@ -1577,6 +1577,89 @@ class CFTSInEarLoader(CFTSBaseLoader):
 
 
 ################################################################################
+# Thevenin source calibration management
+################################################################################
+class Thevenin(CalibratedObject):
+    pass
+
+
+class CFTSTheveninCalibration(CFTSFileCalibration):
+    '''
+    A starship's Thevenin source, fitted by the Thevenin Calibration
+    workspace from recordings in calibration tubes.
+
+    The calibration is a session folder,
+    ``thevenin/<starship>/<YYYYMMDD-HHMMSS>``, holding the source
+    (``thevenin.csv`` and ``thevenin.json``, see
+    `cftscal.thevenin.TheveninSource.save`), ``metadata.json``, and the
+    tube recordings it was fitted from under ``tubes/<coupler>/``.
+    '''
+
+    REQUIRED_METADATA = CFTSFileCalibration.REQUIRED_METADATA + (
+        'starship', 'tube_set',
+    )
+
+    @property
+    def starship(self):
+        return self.metadata['starship']
+
+    @property
+    def tube_set(self):
+        return self.metadata['tube_set']
+
+    @property
+    def output(self):
+        return self.metadata.get('output', 'primary')
+
+    @property
+    def gain(self):
+        return self.metadata.get('gain')
+
+    @property
+    def starship_channel(self):
+        return self.metadata.get('starship_channel', '')
+
+    @property
+    def temperature(self):
+        return self.metadata.get('temperature')
+
+    @property
+    def accuracy(self):
+        '''
+        dict
+            Accuracy of the fit (see
+            `cftscal.thevenin.TheveninSource.accuracy`), or an empty dict
+            if it was not saved.
+        '''
+        return self.metadata.get('accuracy', {})
+
+    def load(self):
+        '''
+        Returns
+        -------
+        cftscal.thevenin.TheveninSource
+            The fitted source.
+        '''
+        from cftscal.thevenin import TheveninSource
+        return TheveninSource.load(self.filename)
+
+
+class CFTSTheveninLoader(CFTSBaseLoader):
+    '''
+    Lists the sessions of the Thevenin Calibration workspace that were
+    accepted, i.e. that have a ``thevenin.json``. A session closed before
+    then has only tube recordings, each with its own ``metadata.json``,
+    and is not a calibration.
+    '''
+    subfolder = 'thevenin'
+    cal_class = CFTSTheveninCalibration
+
+    def _calibration_paths(self):
+        for source_file in self.base_path.rglob('thevenin.json'):
+            yield source_file.parent
+
+
+################################################################################
 # Basic cal registration
 ################################################################################
 # Only measurement microphones
@@ -1631,6 +1714,9 @@ play_record_manager.register('cftscal.objects.CFTSPlayRecordLoader')
 inear_manager = CalibrationManager(InEar)
 inear_manager.register('cftscal.objects.CFTSInEarLoader')
 
+thevenin_manager = CalibrationManager(Thevenin)
+thevenin_manager.register('cftscal.objects.CFTSTheveninLoader')
+
 starship_manager = CalibrationManager(Starship)
 starship_manager.register('cftscal.objects.EPLStarshipLoader')
 starship_manager.register('cftscal.objects.CFTSStarshipLoader')
@@ -1667,6 +1753,9 @@ def show_objects(show_calibrations):
 
     print('* Inear')
     printer(inear_manager)
+
+    print('* Thevenin')
+    printer(thevenin_manager)
 
     print('* Speaker')
     printer(speaker_manager)

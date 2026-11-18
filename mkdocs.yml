@@ -69,6 +69,7 @@ nav:
       - Speaker Calibration: plugins/speaker.md
       - Starship Calibration: plugins/starship.md
       - Starship Check: plugins/starship-check.md
+      - Thevenin Calibration: plugins/thevenin.md
       - Generic Microphone Calibration: plugins/generic-microphone.md
       - Input Amplifier Calibration: plugins/input-amplifier.md
       - IR Sensor Calibration: plugins/ir-sensor.md

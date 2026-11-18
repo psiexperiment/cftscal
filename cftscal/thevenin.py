@@ -69,6 +69,116 @@ DEFAULT_MIN_SNR_DB = 20           # frequencies where any tube is noisier are un
 
 
 ################################################################################
+# Calibration protocol
+################################################################################
+#: The chirp used for every Thevenin tube recording, by psi context item.
+#: It is the in-ear calibration chirp (``cftscal.paradigms.iec``), since a
+#: source applies only to in-ear recordings made with the same stimulus.
+#: Those in `SIGNATURE_KEYS`, with the level, are the recording's signature
+#: (see `ChirpResponse.signature`).
+STIMULUS = {
+    'hw_ao_chirp_start_frequency': 250.0,
+    'hw_ao_chirp_end_frequency': 50000.0,
+    'hw_ao_chirp_duration': 0.02,
+    'hw_ao_chirp_window': 'hann',
+    'hw_ao_iti_duration': 0.001,
+    'hw_ao_averages': 32,
+    'hw_ao_chirp_equalize': True,
+    'hw_ao_chirp_max_correction': 20,
+}
+
+#: Chirp levels played, in dB re 1 Vrms, in the order of the in-ear
+#: calibration: the source is fitted at the first, the second is a spare,
+#: and -400 is silence.
+LEVELS = (-40, -50, -400)
+
+#: Level the source is fitted at.
+LEVEL = LEVELS[0]
+
+#: The signature every tube recording must have (`ChirpResponse.signature`).
+SIGNATURE = tuple(STIMULUS[k] for k in SIGNATURE_KEYS) + (LEVEL,)
+
+#: Tube design frequencies, as written in coupler names (``TH-5p6`` is
+#: 5.6 kHz), and nominal lengths (m). The design frequency is the tube's
+#: half-wave resonance, c / (2 L). Actual lengths differ slightly and are
+#: fitted (see `fit_thevenin`).
+NOMINAL_TUBES = (
+    ('5p6', 30.3e-3),
+    ('8', 21.4e-3),
+    ('11p3', 15.2e-3),
+    ('16', 10.7e-3),
+    ('22p6', 7.6e-3),
+    ('32', 5.4e-3),
+)
+
+#: Frequencies (Hz) where recordings are checked: where the source is used.
+CHECK_BAND = (4e3, 16e3)
+
+#: Two recordings of one tube agree if the RMS of their difference over
+#: `CHECK_BAND` is at least this far (dB) below their RMS level. Repeats of
+#: a well-seated probe were 29 to 40 dB apart; a badly seated one, 10 to
+#: 15 dB.
+REPEAT_TOLERANCE_DB = -20
+
+#: A recording is noisy if fewer than this fraction of frequencies in
+#: `CHECK_BAND` reach the minimum signal-to-noise ratio. Good recordings
+#: had 95% or more.
+MIN_SNR_FRACTION = 0.9
+
+#: A fitted tube length further than this fraction from nominal suggests
+#: the wrong tube (neighbors in a set differ by 41%). Correct tubes have
+#: fitted 0.89 to 1.01 times their nominal length.
+LENGTH_TOLERANCE = 0.2
+
+#: A tube whose impedance, predicted from the other tubes, misses the model
+#: by more than this (median relative error over `CHECK_BAND`) does not
+#: agree with them. Good sets were 0.03 to 0.25.
+LEAVE_ONE_OUT_TOLERANCE = 0.35
+
+
+@dataclass(frozen=True)
+class TubeSet:
+    '''
+    A set of Thevenin calibration tubes.
+
+    Attributes
+    ----------
+    name : str
+        Key in `TUBE_SETS`, saved with the calibration.
+    label : str
+        Description shown to the user.
+    prefix : str
+        Start of the tubes' coupler names (e.g. ``TH-`` for ``TH-5p6``).
+    radius : float
+        Inner radius of the tubes (m).
+    '''
+    name: str
+    label: str
+    prefix: str
+    radius: float = DEFAULT_TUBE_RADIUS
+
+    @property
+    def tubes(self):
+        '''
+        list of (str, float, float)
+            Coupler name, design frequency (Hz) and nominal length (m) of
+            each tube, longest first.
+        '''
+        result = []
+        for frequency, length in NOMINAL_TUBES:
+            coupler = f'{self.prefix}{frequency}'
+            result.append((coupler, design_frequency(coupler), length))
+        return result
+
+
+#: The lab's tube sets. Both are 3 mm inside diameter.
+TUBE_SETS = {
+    'steel': TubeSet('steel', 'Steel tubes, plastic end plate', 'TH-'),
+    'brass': TubeSet('brass', 'Brass tubes, brass end plate', 'TH3-'),
+}
+
+
+################################################################################
 # Acoustics
 ################################################################################
 @dataclass(frozen=True)
@@ -153,10 +263,25 @@ class ChirpResponse:
     cal: object = None        # microphone calibration
     signature: tuple = ()
     coupler: str = ''
+    #: Recordings averaged into this response; just `path` for one.
+    runs: list = field(default_factory=list)
+
+    def __post_init__(self):
+        if not self.runs:
+            self.runs = [self.path]
 
     @property
     def snr_db(self):
         return util.db(np.abs(self.P)) - util.db(self.noise)
+
+    def snr_fraction(self, band=CHECK_BAND, min_snr_db=DEFAULT_MIN_SNR_DB):
+        '''
+        Fraction of frequencies in `band` (Hz) whose signal-to-noise ratio
+        is at least `min_snr_db`.
+        '''
+        f = self.P.index.values
+        m = (f >= band[0]) & (f <= band[1])
+        return float(np.mean(self.snr_db.values[m] >= min_snr_db))
 
     @property
     def n_fft(self):
@@ -273,6 +398,117 @@ def load_tube_set(paths, level=None, window=None, probe=None):
             raise ValueError(f'{path} was recorded with {r.probe}, not {probe}')
         result.setdefault(F, r)
     return sorted(result.items())
+
+
+def signature_matches(signature, expected=SIGNATURE):
+    '''
+    True if a recording's stimulus `signature` (see
+    `ChirpResponse.signature`) is `expected`. Numbers are compared to
+    within rounding, so values read back from a file still match.
+    '''
+    if len(signature) != len(expected):
+        return False
+    for value, target in zip(signature, expected):
+        if isinstance(target, str) or isinstance(value, str):
+            if str(value).lower() != str(target).lower():
+                return False
+        elif not np.isclose(float(value), float(target)):
+            return False
+    return True
+
+
+def repeat_difference(a, b, band=CHECK_BAND):
+    '''
+    How much two recordings of the same tube differ.
+
+    Parameters
+    ----------
+    a, b : ChirpResponse
+        Recordings of the same tube, e.g. with the probe reinserted between
+        them.
+    band : (float, float)
+        Frequencies (Hz) compared.
+
+    Returns
+    -------
+    float
+        RMS of the complex difference relative to the RMS of the mean, in
+        dB. Lower is better; see `REPEAT_TOLERANCE_DB`.
+    '''
+    f = a.P.index.values
+    m = (f >= band[0]) & (f <= band[1])
+    pa = a.P.values[m]
+    pb = _at(b.P, f[m])
+    diff = np.mean(np.abs(pa - pb) ** 2)
+    level = np.mean(np.abs((pa + pb) / 2) ** 2)
+    return float(util.db(np.sqrt(diff / level)))
+
+
+def best_pair(responses, band=CHECK_BAND):
+    '''
+    The two recordings of a tube that agree best.
+
+    Parameters
+    ----------
+    responses : list of ChirpResponse
+        At least two recordings of the same tube.
+    band : (float, float)
+        Frequencies (Hz) compared; see `repeat_difference`.
+
+    Returns
+    -------
+    (int, int, float)
+        Indices of the two recordings in `responses` and their difference
+        (dB).
+    '''
+    if len(responses) < 2:
+        raise ValueError('Need at least two recordings to compare')
+    pairs = []
+    for i in range(len(responses)):
+        for j in range(i + 1, len(responses)):
+            pairs.append((repeat_difference(responses[i], responses[j], band), i, j))
+    difference, i, j = min(pairs)
+    return i, j, difference
+
+
+def average_responses(responses):
+    '''
+    Average repeated recordings of one tube into a single response.
+
+    The complex responses are averaged. Their noise adds as independent
+    noise does, so the noise of the average of N recordings is the RMS of
+    their noise divided by sqrt(N).
+
+    Parameters
+    ----------
+    responses : list of ChirpResponse
+        Recordings of the same tube, with the same probe, system and
+        stimulus.
+
+    Returns
+    -------
+    ChirpResponse
+        The average. Its `runs` lists every recording averaged, and its
+        `path` is the folder holding them.
+    '''
+    if not responses:
+        raise ValueError('No recordings to average')
+    for attr in ('signature', 'system', 'probe', 'fs', 'coupler'):
+        values = {getattr(r, attr) for r in responses}
+        if len(values) != 1:
+            raise ValueError(f'Recordings have different {attr}: {values}')
+    r0 = responses[0]
+    freq = r0.P.index
+    P = np.mean([_at(r.P, freq) for r in responses], axis=0)
+    noise = np.sqrt(np.mean([_at(r.noise, freq) ** 2 for r in responses], axis=0) / len(responses))
+    runs = [p for r in responses for p in r.runs]
+    parents = {Path(p).parent for p in runs}
+    path = parents.pop() if len(parents) == 1 else Path(r0.path)
+    return ChirpResponse(
+        path=path, probe=r0.probe, system=r0.system, fs=r0.fs,
+        P=pd.Series(P, index=freq), noise=pd.Series(noise, index=freq),
+        cal=r0.cal, signature=r0.signature, coupler=r0.coupler, runs=runs,
+    )
 
 
 ################################################################################
@@ -613,8 +849,58 @@ def fit_thevenin(tubes, band=DEFAULT_FIT_BAND, tube_radius=DEFAULT_TUBE_RADIUS,
         lengths=pd.Series(fit.x, index=pd.Index(design_freqs, name='design_frequency'),
                           name='length'),
         signature=r0.signature, tube_radius=tube_radius, air=air,
-        min_snr_db=min_snr_db, tube_paths=[r.path for r in responses], tubes=tubes,
+        min_snr_db=min_snr_db, tube_paths=[p for r in responses for p in r.runs],
+        tubes=tubes,
     )
+
+
+def tube_checks(src, nominal_lengths=None, band=CHECK_BAND):
+    '''
+    Check each tube of a fitted source.
+
+    Parameters
+    ----------
+    src : TheveninSource
+        Source returned by `fit_thevenin` (the tube recordings are needed).
+    nominal_lengths : dict, optional
+        Nominal length (m) by design frequency (Hz). Defaults to
+        c / (2 * design frequency).
+    band : (float, float)
+        Frequencies (Hz) for the leave-one-out error.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per tube, indexed by design frequency, with the coupler,
+        nominal and fitted length (m), their ratio, the leave-one-out error
+        (median relative error of the tube's impedance predicted from the
+        other tubes) and ``problem``, a description of what looks wrong
+        (empty if nothing does).
+    '''
+    predicted, model = src.leave_one_out()
+    m = (src.freq >= band[0]) & (src.freq <= band[1])
+    loo = np.median(np.abs(predicted[:, m] - model[:, m]) / np.abs(model[:, m]), axis=1)
+    rows = []
+    for (F, r), fitted, error in zip(src.tubes, src.lengths.values, loo):
+        if nominal_lengths is not None and F in nominal_lengths:
+            nominal = nominal_lengths[F]
+        else:
+            nominal = src.air.c / (2 * F)
+        ratio = fitted / nominal
+        problems = []
+        if abs(ratio - 1) > LENGTH_TOLERANCE:
+            problems.append(f'Fitted length is {ratio:.0%} of nominal. Is this the '
+                            'right tube?')
+        if error > LEAVE_ONE_OUT_TOLERANCE:
+            problems.append(f'Does not agree with the other tubes ({error:.0%} '
+                            'error). Record it again.')
+        rows.append({
+            'design_frequency': F, 'coupler': r.coupler,
+            'nominal_length': nominal, 'fitted_length': fitted,
+            'length_ratio': ratio, 'leave_one_out_error': error,
+            'problem': ' '.join(problems),
+        })
+    return pd.DataFrame(rows).set_index('design_frequency')
 
 
 ################################################################################

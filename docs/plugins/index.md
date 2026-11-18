@@ -52,6 +52,14 @@ cftscal is plugin-oriented — each equipment type gets its own workspace. They 
 
     [:octicons-arrow-right-24: Get started](starship-check.md)
 
+-   :material-test-tube:{ .lg .middle } **Thevenin Calibration**
+
+    ---
+
+    Measures a starship's source pressure and impedance in a set of calibration tubes, so in-ear recordings can give the ear's impedance and absorbed power.
+
+    [:octicons-arrow-right-24: Get started](thevenin.md)
+
 -   :material-microphone-settings:{ .lg .middle } **Generic Microphone Calibration**
 
     ---

@@ -181,7 +181,33 @@ class CalibrationSettings(Atom):
             else:
                 setattr(self, name, config[name])
 
-    def _run_cal(self, filename, experiment, env=None, metadata=None):
+    def _run_cal(self, filename, experiment, env=None, metadata=None,
+                 extra_args=None):
+        '''
+        Run a psi experiment and save it as a calibration.
+
+        Parameters
+        ----------
+        filename : path-like
+            Folder psi saves the data in. ``{date_time}`` in it is replaced
+            with the time the run started.
+        experiment : str
+            Paradigm to run, e.g. ``'cftscal.paradigms.iec'``.
+        env : dict, optional
+            Environment variables for psi (e.g. which hardware to use).
+        metadata : dict, optional
+            Saved to ``metadata.json`` in the folder, with the date and
+            time, if psi saved anything.
+        extra_args : list of str, optional
+            More command-line arguments for ``psi-main``, e.g.
+            ``['-p', 'file.preferences']`` to start from those settings.
+
+        Returns
+        -------
+        Path or None
+            The folder the data was saved in, or None if nothing was
+            recorded (the folder is then removed).
+        '''
         if env is None:
             env = {}
         env = {**os.environ, **env}
@@ -206,6 +232,7 @@ class CalibrationSettings(Atom):
         manifest, io_env = resolve_io()
         env.update(io_env)
         args = ['psi-main', experiment, str(filename), '--io', manifest]
+        args.extend(extra_args or [])
         print(json.dumps(env, indent=2))
         print(' '.join(args))
 
@@ -261,6 +288,7 @@ class CalibrationSettings(Atom):
                     meta_file.write_text(
                         json.dumps(meta, indent=2, sort_keys=True)
                     )
+        return filename if filename.exists() else None
 
 
 class CalibrationSource(PersistentSettings):

@@ -37,6 +37,7 @@ TO_REGISTER = [
     ('cftscal.plugins.input_amplifier.manifest',    'InputAmplifierManifest'),
     ('cftscal.plugins.starship.manifest',           'StarshipManifest'),
     ('cftscal.plugins.inear.manifest',              'InEarManifest'),
+    ('cftscal.plugins.thevenin.manifest',           'TheveninManifest'),
 ]
 
 
