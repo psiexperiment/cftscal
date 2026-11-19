@@ -16,6 +16,7 @@ from enaml.workbench.core.api import Command
 from psi.context.api import (ContextGroup, EnumParameter, OrderedContextMeta,
                              Parameter, SequenceSelector)
 
+from psi.controller.api import START_ENGINES_WEIGHT
 from psi.controller.api import ExperimentAction
 
 from psiaudio.util import (phase, psd, psd_freq, db, dbi, golay_pair,
@@ -340,7 +341,7 @@ enamldef BasePTCalibrationManifest(ControllerManifest): manifest:
             event = 'experiment_start'
             command = 'hw_ao.start'
             kwargs = {'delay': 1}
-            weight = 60
+            weight = START_ENGINES_WEIGHT + 10
 
     Extension:
         id = 'plots'

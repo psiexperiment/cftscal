@@ -14,6 +14,7 @@ from psiaudio import util
 from psiaudio.calibration import FlatCalibration
 
 from psi.context.api import ContextGroup, ContextRow, EnumParameter, Parameter, Result
+from psi.controller.api import CALIBRATION_START_WEIGHT
 from psi.controller.api import (Blocked, ControllerManifest, ExperimentAction)
 
 from psi.data.sinks.api import BinaryStore, TextStore
@@ -222,7 +223,7 @@ enamldef PistonphoneCalibrationManifest(ControllerManifest): manifest:
         ExperimentAction:
             event = 'experiment_prepare'
             command = 'psi.controller.configure_hardware'
-            weight = 9
+            weight = CALIBRATION_START_WEIGHT - 1
 
     Extension:
         id = 'result_view'

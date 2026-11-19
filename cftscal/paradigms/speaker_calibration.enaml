@@ -5,6 +5,7 @@ from enaml.workbench.api import Extension
 
 from psi.context.api import ContextGroup, OrderedContextMeta, Parameter, SequenceSelector
 
+from psi.controller.api import START_ENGINES_WEIGHT
 from psi.controller.api import (ControllerManifest, ExperimentAction,
                                 ExtractEpochs, Input)
 
@@ -87,7 +88,7 @@ enamldef BaseSpeakerCalibrationManifest(ControllerManifest): manifest:
             event = 'experiment_start'
             command = 'hw_ao.start'
             kwargs = {'delay': 1}
-            weight = 60
+            weight = START_ENGINES_WEIGHT + 10
 
         ExperimentAction:
             event = 'epoch_queue_end'

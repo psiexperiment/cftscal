@@ -17,6 +17,7 @@ from scipy import signal
 
 from psi.controller.calibration.tone import tone_sens
 from psi.context.api import BoolParameter, EnumParameter, ContextGroup, ContextRow, Parameter
+from psi.controller.api import CALIBRATION_START_WEIGHT
 from psi.controller.api import (ExperimentAction, generate_waveform,
                                 QueuedEpochOutput)
 
@@ -308,7 +309,7 @@ enamldef GolayMixin(ExperimentManifest): manifest:
         ExperimentAction:
             event = 'experiment_prepare'
             command = 'psi.controller.configure_hardware'
-            weight = 9
+            weight = CALIBRATION_START_WEIGHT - 1
 
         ExperimentAction:
             event = 'experiment_end'
