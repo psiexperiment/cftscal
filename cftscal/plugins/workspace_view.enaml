@@ -1,11 +1,13 @@
+import html
 import os
 from pathlib import Path
 
 from enaml.core.api import Conditional, Looper
 from enaml.layout.api import align, hbox, spacer, vbox
 from enaml.widgets.api import (
-    CheckBox, Container, Label, Field, HGroup, ObjectCombo, PushButton,
-    FileDialogEx, Form, Window, DockArea, DockItem, ScrollArea
+    CheckBox, Container, Label, Field, HGroup, ObjectCombo, PopupView,
+    PushButton, FileDialogEx, Form, ToolButton, Window, DockArea, DockItem,
+    ScrollArea
 )
 
 from psi.core.enaml.api import ListDictTable
@@ -32,6 +34,48 @@ def overridden_tip(member, overridden):
         'this here.'
 
 
+def requirements_text(requirements):
+    '''
+    Explain when a plugin loads by itself, for the popup its "?" opens.
+
+    Returned as HTML: a table whose first column, a check mark or a cross,
+    serves as the bullet, so a requirement running over several lines (the
+    starship's) stays indented under its mark.
+
+    Parameters
+    ----------
+    requirements : list of (str, bool)
+        ``(description, found)`` for each hardware probe of the plugin, as
+        ``list_plugin_info`` gives them. A description may contain line
+        breaks.
+    '''
+    if not requirements:
+        return 'Always loads.'
+    rows = []
+    for description, found in requirements:
+        mark = '✓' if found else '✗'
+        text = html.escape(description).replace('\n', '<br>')
+        rows.append('<tr><td>' + mark + '</td><td>' + text + '</td></tr>')
+    return ('Loads automatically when the IO manifest has:'
+            '<table cellspacing="4">' + ''.join(rows) + '</table>')
+
+
+enamldef RequirementsPopup(PopupView):
+    '''
+    What a plugin needs to load by itself, opened by the "?" beside it.
+    '''
+    attr requirements = []
+    window_type = 'popup'
+    arrow_size = 20
+    arrow_edge = 'left'
+    anchor = (0.0, 0.5)
+    parent_anchor = (1.0, 0.5)
+
+    Container:
+        Label:
+            text = requirements_text(requirements)
+
+
 enamldef WorkspaceSettingsView(Window): win:
 
     initial_size = (400, 400)
@@ -49,7 +93,7 @@ enamldef WorkspaceSettingsView(Window): win:
     icon = load_app_icon()
 
     attr settings
-    #: List of {'id': ..., 'title': ...} dicts, one per entry in
+    #: List of {'id': ..., 'title': ..., 'requirements': ...} dicts, one per entry in
     #: TO_REGISTER -- populated by show_workspace_settings() in
     #: manifest.enaml via list_plugin_info(). Defaults to empty so the
     #: `if __name__ == '__main__':` demo in workspace.py (which builds
@@ -162,20 +206,36 @@ enamldef WorkspaceSettingsView(Window): win:
 
         Label:
             text = 'Always load these plugins (view-only, even without matching hardware)'
-
         Looper:
             iterable << plugin_info
-            CheckBox:
-                text = loop_item['title']
-                checked << loop_item['id'] in settings.enabled_plugins
-                checked ::
-                    if checked:
-                        if loop_item['id'] not in settings.enabled_plugins:
-                            settings.enabled_plugins = settings.enabled_plugins + [loop_item['id']]
-                    else:
-                        settings.enabled_plugins = [
-                            i for i in settings.enabled_plugins if i != loop_item['id']
-                        ]
+            HGroup:
+                padding = 0
+                align_widths = False
+                CheckBox:
+                    text = loop_item['title']
+                    checked << loop_item['id'] in settings.enabled_plugins
+                    checked ::
+                        if checked:
+                            if loop_item['id'] not in settings.enabled_plugins:
+                                settings.enabled_plugins = settings.enabled_plugins + [loop_item['id']]
+                        else:
+                            settings.enabled_plugins = [
+                                i for i in settings.enabled_plugins if i != loop_item['id']
+                            ]
+                # Why the plugin loads (or doesn't) without being ticked:
+                # what its settings_config probes look for, and whether
+                # the hardware in use when this window opened has it. A
+                # popup rather than a label under each checkbox, which
+                # made the window too tall (and the starship one too wide).
+                ToolButton:
+                    text = '?'
+                    auto_raise = True
+                    tool_tip = 'What this plugin needs to load by itself'
+                    clicked ::
+                        RequirementsPopup(
+                            parent=self,
+                            requirements=loop_item.get('requirements', []),
+                        ).show()
 
         HGroup:
             leading_spacer = spacer(0)

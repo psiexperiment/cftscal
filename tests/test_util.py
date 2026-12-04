@@ -92,3 +92,62 @@ def test_no_default_output(monkeypatch):
     fake_sounddevice(monkeypatch, with_wasapi=False, default_output=-1)
     with pytest.raises(ValueError, match='no sound output'):
         default_output_device()
+
+
+# Workspace Settings explains, under each plugin, what its hardware probes
+# look for. These pin the wording for every kind of probe the plugins use.
+from functools import partial
+
+from cftscal import util
+
+
+@pytest.mark.parametrize('probe, expected', [
+    (util.list_inputs, 'at least one analog input channel'),
+    (util.list_outputs, 'at least one analog output channel'),
+    (util.list_measurement_microphone_connections,
+     'an analog input channel with "measurement_microphone" in its '
+     'supported devices'),
+    (util.list_speaker_connections,
+     'an analog output channel with "speaker" in its supported devices'),
+    (util.list_generic_microphone_connections,
+     'an analog input channel with "generic_microphone" or '
+     '"measurement_microphone" in its supported devices'),
+    (partial(util.list_connections, channel_type_code='hw_ao',
+             device_types='ir_emitter'),
+     'an analog output channel with "ir_emitter" in its supported devices'),
+])
+def test_describe_requirement(probe, expected):
+    assert util.describe_requirement(probe) == expected
+
+
+def test_describe_starship_requirement():
+    text = util.describe_requirement(util.list_starship_connections)
+    for channel in ('microphone', 'primary', 'secondary'):
+        assert f'starship_<ID>_{channel}' in text
+    assert '"starship"' in text
+
+
+def test_describe_unknown_requirement():
+    def list_widgets(raise_error=True):
+        return {}
+    assert util.describe_requirement(list_widgets) == \
+        'hardware found by list_widgets'
+
+
+def test_check_requirement():
+    assert util.check_requirement(lambda raise_error: {'a': 'b'})
+    assert not util.check_requirement(lambda raise_error: {})
+
+    def broken(raise_error):
+        raise ValueError('Must define starship_A_primary channel')
+    assert not util.check_requirement(broken)
+
+
+def test_check_requirement_against_manifest(monkeypatch):
+    from psi.application import initialize_io_manifest
+    manifest = initialize_io_manifest('cftscal.io.dummy_fireface.IOManifest')
+    monkeypatch.setattr(util, 'IO_MANIFEST', manifest)
+    assert util.check_requirement(util.list_inputs)
+    assert util.check_requirement(util.list_starship_connections)
+    assert not util.check_requirement(
+        partial(util.list_connections, 'hw_ai', 'no_such_device'))

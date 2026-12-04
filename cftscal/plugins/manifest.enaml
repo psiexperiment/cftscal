@@ -134,15 +134,26 @@ def list_plugin_info():
     Instantiate every TO_REGISTER entry just far enough to read its
     id/title, for populating the Workspace Settings plugin checklist.
     Mirrors the probing reload_plugins() already does above.
+
+    Each entry also lists what the plugin needs in the IO manifest to load
+    automatically: ``requirements`` is a list of ``(description, found)``
+    pairs, one per hardware probe in its ``settings_config``, where
+    ``found`` says whether the current hardware has it.
     '''
     import enaml
+    from cftscal.util import check_requirement, describe_requirement
     info = []
     with enaml.imports():
         for module_name, class_name in TO_REGISTER:
             try:
                 module = importlib.import_module(module_name)
                 probe = getattr(module, class_name)()
-                info.append({'id': probe.id, 'title': probe.title})
+                requirements = [
+                    (describe_requirement(cb), check_requirement(cb))
+                    for cb in probe.settings_config.values()
+                ]
+                info.append({'id': probe.id, 'title': probe.title,
+                             'requirements': requirements})
             except Exception:
                 log.exception('Error probing %s.%s for plugin info',
                               module_name, class_name)

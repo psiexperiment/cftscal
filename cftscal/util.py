@@ -1,6 +1,7 @@
 import logging
 log = logging.getLogger(__name__)
 
+import inspect
 import os
 import re
 import unicodedata
@@ -381,6 +382,89 @@ list_generic_microphone_connections = \
     partial(list_connections, 'hw_ai', ['generic_microphone', 'measurement_microphone'])
 list_input_amplifier_connections = \
     partial(list_connections, 'hw_ai', 'input_amplifier')
+
+
+#: How each channel type code reads in a sentence.
+CHANNEL_KINDS = {
+    'hw_ai': 'analog input',
+    'hw_ao': 'analog output',
+    'hw_di': 'digital input',
+    'hw_do': 'digital output',
+    'sw_ai': 'software analog input',
+    'sw_ao': 'software analog output',
+    'sw_di': 'software digital input',
+    'sw_do': 'software digital output',
+}
+
+
+def describe_requirement(probe):
+    '''
+    Say, in plain language, what a hardware probe looks for.
+
+    A calibration plugin lists the probes it needs in its manifest's
+    ``settings_config`` and loads only when every one of them finds
+    something in the IO manifest. This turns one of those probes back into
+    a sentence for Workspace Settings, so the explanation always matches
+    the check that is actually made.
+
+    Parameters
+    ----------
+    probe : callable
+        One of the ``list_*`` functions in this module, or a
+        ``functools.partial`` of :func:`list_connections`.
+
+    Returns
+    -------
+    str
+        What the IO manifest must contain for the probe to succeed. May
+        span several lines.
+    '''
+    if probe is list_inputs:
+        return 'at least one analog input channel'
+    if probe is list_outputs:
+        return 'at least one analog output channel'
+    if probe is list_starship_connections:
+        # On several lines: it is too long for one.
+        return ('a starship: these channels, each with "starship" in its '
+                'supported devices\n'
+                'starship_<ID>_microphone (analog input)\n'
+                'starship_<ID>_primary (analog output)\n'
+                'starship_<ID>_secondary (analog output)')
+    if isinstance(probe, partial) and probe.func is list_connections:
+        bound = inspect.signature(list_connections) \
+            .bind_partial(*probe.args, **probe.keywords).arguments
+        kind = CHANNEL_KINDS.get(bound.get('channel_type_code'), 'a')
+        device_types = bound.get('device_types', [])
+        if isinstance(device_types, str):
+            device_types = [device_types]
+        devices = ' or '.join(f'"{d}"' for d in device_types)
+        article = 'an' if kind[0] in 'aeiou' else 'a'
+        return f'{article} {kind} channel with {devices} in its supported devices'
+    # A probe this function doesn't know: name it, at least.
+    name = getattr(probe, '__name__', None) or repr(probe)
+    return f'hardware found by {name}'
+
+
+def check_requirement(probe):
+    '''
+    Whether a hardware probe finds anything in the current IO manifest.
+
+    Parameters
+    ----------
+    probe : callable
+        As for :func:`describe_requirement`.
+
+    Returns
+    -------
+    bool
+        True if it does. False if it finds nothing or the IO manifest can't
+        be loaded (the plugin is then not loaded either).
+    '''
+    try:
+        return bool(probe(raise_error=False))
+    except Exception:
+        log.debug('Hardware probe %r failed', probe, exc_info=True)
+        return False
 
 
 def show_connections():

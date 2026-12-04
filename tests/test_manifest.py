@@ -88,3 +88,55 @@ class TestCalibrationPluginManifestRank:
                 module = importlib.import_module(module_name)
                 instance = getattr(module, class_name)(rank=i)
                 assert self._actions_extension(instance).rank == i
+
+
+class TestPluginInfoRequirements:
+    '''
+    Workspace Settings shows, in a popup beside each plugin, what it
+    needs to load by itself. The text comes from the same settings_config probes that
+    ``available`` checks.
+    '''
+
+    def test_every_plugin_explains_its_requirements(self, monkeypatch):
+        from cftscal import util
+        from psi.application import initialize_io_manifest
+        manifest = initialize_io_manifest('cftscal.io.dummy_fireface.IOManifest')
+        monkeypatch.setattr(util, 'IO_MANIFEST', manifest)
+
+        with enaml.imports():
+            from cftscal.plugins.manifest import list_plugin_info
+        info = list_plugin_info()
+        assert len(info) == len(TO_REGISTER)
+        for plugin in info:
+            assert plugin['requirements'], plugin['id']
+            for description, found in plugin['requirements']:
+                # A probe describe_requirement doesn't know falls back to
+                # naming the function, which means nothing to a user.
+                assert not description.startswith('hardware found by'), \
+                    (plugin['id'], description)
+                # The test rig declares every channel cftscal looks for.
+                assert found, (plugin['id'], description)
+
+    def test_requirements_text(self):
+        with enaml.imports():
+            from cftscal.plugins.workspace_view import requirements_text
+        text = requirements_text([('at least one analog input channel', True),
+                                  ('a starship\nstarship_<ID>_primary', False)])
+        assert 'Loads automatically' in text
+        # The mark is the bullet, in a column of its own.
+        assert '<tr><td>✓</td><td>at least one analog input channel' \
+            '</td></tr>' in text
+        # Escaped, or Qt would take <ID> for a tag and drop it, and line
+        # breaks kept.
+        assert '<tr><td>✗</td><td>a starship<br>' \
+            'starship_&lt;ID&gt;_primary</td></tr>' in text
+        assert requirements_text([]) == 'Always loads.'
+
+    def test_requirements_popup(self):
+        with enaml.imports():
+            from cftscal.plugins.workspace_view import RequirementsPopup
+        popup = RequirementsPopup(
+            requirements=[('at least one analog input channel', False)])
+        popup.initialize()
+        label = popup.children[0].children[0]
+        assert '✗' in label.text
