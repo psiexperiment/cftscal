@@ -13,13 +13,10 @@ maintainers = [
 ]
 dependencies = [
     "cftsdata",
-    # 0.9.4's sound card engine fails to import with atom >=0.14, which
-    # breaks every IO manifest that uses it (e.g., cftscal.io.keyboard).
-    "psiexperiment >=0.9.5",
-    # enaml 0.20.0 can't call a func or => method on a destroyed object
-    # (nucleic/enaml: the C++ rewrite passes d_storage.get() no default),
-    # which crashes the Analysis table's teardown and Home's refresh.
-    "enaml >=0.13.0, !=0.20.0",
+    # 0.9.11 has observe_until_destroyed (Home uses it) and stops tables
+    # calling into destroyed views, which enaml 0.20 refuses.
+    "psiexperiment >=0.9.11",
+    "enaml >=0.13.0",
     # Imported directly; nothing above depends on either. qtpy still
     # needs a Qt binding (e.g. PySide6), which is left to the user.
     "qtpy",
