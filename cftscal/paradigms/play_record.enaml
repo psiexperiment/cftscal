@@ -16,7 +16,7 @@ plots and saved data; see the `input_recording` paradigm) plus:
   psi saves both with the data. The onset of every stimulus is saved in `stimulus_onsets.csv`.
 
 A stimulus that would exceed the output's range (on a sound card, full
-scale) is refused before anything plays.
+scale; on an NI card, +/-10 V) is refused before anything plays.
 '''
 import numpy as np
 
