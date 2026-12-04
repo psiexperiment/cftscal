@@ -12,6 +12,8 @@ from enaml.widgets.api import (
     Container, DockArea, DockItem, FlowArea, FlowItem, Label, PushButton,
 )
 
+from psi.core.enaml.api import observe_until_destroyed
+
 from .branding import load_workspace_icon
 from .guide_view import GuideBrowser
 
@@ -94,25 +96,20 @@ enamldef HomeView(Container):
     attr tiles = []
 
     func refresh(change=None):
-        # Through self, not names from this enamldef: those are cleared
-        # once Home is closed, and this can still be called after that.
-        point = self.workbench.get_extension_point(WORKSPACES_POINT)
-        if point is None:
+        if workbench.get_extension_point(WORKSPACES_POINT) is None:
             # The workbench is shutting down and the point is gone.
             return
-        if self.is_destroyed:
-            # Home was closed (another workspace was opened) since this
-            # was subscribed: stop listening rather than keep it alive.
-            point.unobserve('extensions', self.refresh)
-            return
-        self.tiles = list_tiles(self.workbench, self.home_plugin_id)
+        self.tiles = list_tiles(workbench, home_plugin_id)
 
     initialized ::
-        self.refresh()
+        refresh()
         # New tiles appear (and old ones go) when Workspace Settings
-        # changes which plugins are loaded.
-        workbench.get_extension_point(WORKSPACES_POINT).observe(
-            'extensions', self.refresh)
+        # changes which plugins are loaded. The extension point outlives
+        # Home, which is destroyed whenever another workspace is opened,
+        # and a destroyed view's funcs can't be called.
+        observe_until_destroyed(
+            self, workbench.get_extension_point(WORKSPACES_POINT),
+            'extensions', refresh)
 
     HomeStyleSheet:
         pass

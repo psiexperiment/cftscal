@@ -1212,11 +1212,11 @@ enamldef InputRecordingView(Container):
                     visible << input_recording_plot.manager.emulate_measure_sound
                     text = 'Emulating Measure Sound: values are calculated as Measure Sound does.'
                 ListDictTable: analysis_table:
-                    # The plot's analysis, kept on the table: Qt asks for
-                    # row labels and cell colors while the view is being
-                    # torn down (e.g., switching workspaces), after enaml
-                    # has cleared names such as `input_recording_plot`, so
-                    # get_row_label/get_cell_color must only use `self`.
+                    # The plot's analysis, kept on the table, which
+                    # get_row_label/get_cell_color read. Qt also asks for
+                    # them while the view is torn down (e.g., switching
+                    # workspaces), after the table is destroyed;
+                    # psiexperiment's table model stops calling them then.
                     attr analysis << input_recording_plot.manager.analysis
                     # Transposed: a row per measurement, a column per
                     # recorded channel (see transpose_analysis).

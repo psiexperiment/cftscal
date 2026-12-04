@@ -409,9 +409,10 @@ def test_dba_row_follows_the_a_weighting_settings(manager):
 
 def test_analysis_table_survives_teardown(qt_app, tmp_path, monkeypatch):
     # Qt asks the Analysis table for its row labels and colors while the
-    # view is being destroyed (e.g., switching workspaces), after enaml has
-    # cleared the view's names. Looking up `input_recording_plot` there
-    # raised NameError over and over.
+    # view is being destroyed (e.g., switching workspaces), after the table
+    # itself was destroyed. A destroyed view's methods can't be called (enaml
+    # 0.20 raises, which crashed the test run), so psiexperiment's table
+    # model must stop asking it then.
     monkeypatch.setenv('CFTSCAL_ROOT', str(tmp_path))
     with enaml.imports():
         from enaml.widgets.api import Window
@@ -428,10 +429,15 @@ def test_analysis_table_survives_teardown(qt_app, tmp_path, monkeypatch):
          'rms': 94.0, 'dba': 94.0, 'pe': 94.0, 'peak': 97.0, 'max_pa': 1.4,
          'min_pa': -1.4, 'units': PRESSURE},
     ]
-    window.close()
-    view.destroy()
     assert table.get_row_label(2) == 'dB SPL'
     assert table.get_cell_color(0, 0) == 'red'
     # Out of range (the model can be asked before the data catches up).
     assert table.get_row_label(99) == ''
     assert table.get_cell_color(0, 5) == 'white'
+    # New analysis the table hasn't been drawn with yet is what makes Qt
+    # measure its headers as the view is torn down.
+    canvas.manager.analysis = canvas.manager.analysis * 2
+    window.close()
+    view.destroy()
+    assert not table.model.table_alive
+    window.destroy()

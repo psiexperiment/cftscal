@@ -112,15 +112,16 @@ class TestHomeView:
 
     def test_closed_home_stops_listening(self, home):
         # Once another workspace replaces Home, plugin changes mustn't
-        # reach the closed view (whose names enaml has cleared).
+        # reach the closed view: a destroyed view's funcs can't be called
+        # (enaml 0.20 raises).
         view, wb = home
+        tiles = view.tiles
         view.destroy()
         with enaml.imports():
             from cftscal.plugins.ir_sensor.manifest import IRSensorManifest
         wb.register(IRSensorManifest(rank=4))
-        point = wb.get_extension_point(WORKSPACES_POINT)
         wb.unregister('ir-sensor')
-        assert point is not None
+        assert view.tiles is tiles
 
     def test_says_what_to_do_with_no_workspaces(self, qt_app):
         from enaml.workbench.api import Workbench
