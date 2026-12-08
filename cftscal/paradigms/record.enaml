@@ -183,6 +183,10 @@ enamldef AllInputs(ExperimentManifest): manifest:
             ContinuousInput:
                 name << loop_item
                 source_name << 'hw_ai::' + loop_item
+                # The IO manifest may already declare an input named after
+                # the channel (for its own experiments). Record the raw
+                # channel under that name in its place.
+                replaces = True
 
 
 enamldef RecordManifest(ControllerManifest): manifest:

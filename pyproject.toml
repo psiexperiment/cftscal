@@ -15,7 +15,7 @@ dependencies = [
     "cftsdata",
     # 0.9.11 has observe_until_destroyed (Home uses it) and stops tables
     # calling into destroyed views, which enaml 0.20 refuses.
-    "psiexperiment >=0.9.11",
+    "psiexperiment >=0.9.12",
     "enaml >=0.13.0",
     # Imported directly; nothing above depends on either. qtpy still
     # needs a Qt binding (e.g. PySide6), which is left to the user.
