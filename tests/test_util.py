@@ -115,6 +115,10 @@ from cftscal import util
     (partial(util.list_connections, channel_type_code='hw_ao',
              device_types='ir_emitter'),
      'an analog output channel with "ir_emitter" in its supported devices'),
+    # The IR sensor workspace's emitter, on an analog or a digital output.
+    (partial(util.list_connections, ['hw_ao', 'hw_do'], 'ir_emitter'),
+     'an analog output or digital output channel with "ir_emitter" in its '
+     'supported devices'),
 ])
 def test_describe_requirement(probe, expected):
     assert util.describe_requirement(probe) == expected
@@ -151,3 +155,51 @@ def test_check_requirement_against_manifest(monkeypatch):
     assert util.check_requirement(util.list_starship_connections)
     assert not util.check_requirement(
         partial(util.list_connections, 'hw_ai', 'no_such_device'))
+
+
+@pytest.fixture
+def digital_emitter_manifest(monkeypatch):
+    '''
+    An IO manifest with a speaker on an analog output and an IR emitter on a
+    hardware-timed digital line (as on an NI card), plus a software-timed
+    digital line, which an emitter can't be strobed on.
+    '''
+    from types import SimpleNamespace
+    from psi.controller.api import (
+        HardwareAOChannel, HardwareDOChannel, SoftwareDOChannel
+    )
+    channels = [
+        HardwareAOChannel(name='speaker_1', label='Speaker 1',
+                          supported_devices=['speaker', 'ir_emitter']),
+        HardwareDOChannel(name='ir_emitter', label='IR emitter',
+                          supported_devices=['ir_emitter']),
+        SoftwareDOChannel(name='light', label='Light',
+                          supported_devices=['ir_emitter']),
+    ]
+    manifest = SimpleNamespace(traverse=lambda: iter(channels))
+    monkeypatch.setattr(util, 'IO_MANIFEST', manifest)
+
+
+def test_list_connections_of_several_types(digital_emitter_manifest):
+    assert util.list_connections('hw_ao', 'ir_emitter') == \
+        {'Speaker 1': 'speaker_1'}
+    assert util.list_connections(['hw_ao', 'hw_do'], 'ir_emitter') == \
+        {'Speaker 1': 'speaker_1', 'IR emitter': 'ir_emitter'}
+    with pytest.raises(ValueError, match='Invalid channel type code'):
+        util.list_connections(['hw_ao', 'hw_xx'], 'ir_emitter')
+
+
+def test_list_outputs_digital(digital_emitter_manifest):
+    assert util.list_outputs() == {'Speaker 1': 'speaker_1'}
+    assert util.list_outputs(digital=True) == \
+        {'Speaker 1': 'speaker_1', 'IR emitter': 'ir_emitter'}
+
+
+def test_output_channel_name(digital_emitter_manifest):
+    assert util.output_channel_name('speaker_1') == 'hw_ao::speaker_1'
+    assert util.output_channel_name('ir_emitter') == 'hw_do::ir_emitter'
+    assert util.output_channel_name('hw_do::ir_emitter') == 'hw_do::ir_emitter'
+    # Not hardware-timed, so not an output a paradigm can play on.
+    with pytest.raises(ValueError, match='Valid outputs are speaker_1, '
+                       'ir_emitter'):
+        util.output_channel_name('light')

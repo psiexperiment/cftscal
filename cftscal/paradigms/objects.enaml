@@ -224,7 +224,9 @@ def initialize_output(manifest_id, env_prefix, required_vars, event):
 enamldef Output(ExperimentManifest): manifest:
     '''
     Defines a generic output. The IO manifest will be scanned for all channels
-    that are subclasses of `HardwareAOChannel`.
+    that are subclasses of `HardwareAOChannel` or `HardwareDOChannel` (a
+    digital line, e.g. one an IR emitter is on). Only an analog output can
+    have a calibration.
 
     Environment variables are also needed to configure the input.
 
@@ -273,7 +275,9 @@ enamldef Output(ExperimentManifest): manifest:
 
         MUXOutput:
             name = f'{manifest.id}_output'
-            target_name = 'hw_ao::' + getattr(C, manifest.id)
+            # 'hw_ao::<name>', or 'hw_do::<name>' for a digital line (e.g.,
+            # an IR emitter).
+            target_name = util.output_channel_name(getattr(C, manifest.id))
 
     Extension:
         id = manifest.id + '.context'
@@ -282,7 +286,8 @@ enamldef Output(ExperimentManifest): manifest:
         EnumParameter:
             name = manifest.id
             label = f'{manifest.title}'
-            choices = {k: f'"{v}"' for k, v in util.list_outputs().items()}
+            choices = {k: f'"{v}"' for k, v
+                       in util.list_outputs(digital=True).items()}
             scope = 'experiment'
             group_name = 'hardware_settings'
 

@@ -19,5 +19,7 @@ enamldef IRSensorManifest(CalibrationPluginManifest):
     settings_class = IRSensorSettings
     settings_config = {
         'inputs': partial(list_connections, 'hw_ai', 'ir_sensor'),
-        'outputs': partial(list_connections, 'hw_ao', 'ir_emitter'),
+        # The emitter can be on an analog output (strobed with a tone) or a
+        # hardware-timed digital line (strobed with a square wave).
+        'outputs': partial(list_connections, ['hw_ao', 'hw_do'], 'ir_emitter'),
     }

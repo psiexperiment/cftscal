@@ -8,11 +8,13 @@ Launch CFTSCal and select the IR Sensor Calibration workspace.
 
 The workspace only appears when the hardware has at least one output that can drive an IR emitter and one input that can read an IR detector. With the hardware set to a sound card, every analog output and input qualifies, so pick the ones the emitter and detector are wired to. A custom IO manifest has to list `ir_emitter` and `ir_sensor` in the `supported_devices` of those channels.
 
+The emitter can be on an analog output or on a hardware-timed digital output (e.g., a digital line of an NI card). Either way it is switched on and off 500 times a second: an analog output plays a 500 Hz tone, and a digital line a 500 Hz square wave. A software-timed digital output can't be used, since it can't switch that fast on a steady clock.
+
 ## Recording
 
 | Field | What it means |
 | --- | --- |
-| **Output Channel** | Which physical output drives the IR emitter. |
+| **Output Channel** | Which physical output (analog, or a digital line) drives the IR emitter. |
 | **Generator** | A label for the physical IR emitter connected to this output. Click **+** to add a new one; **-** removes the selected one from the list. |
 | **Input Channel** | Which physical input the IR detector is wired to. |
 | **Target folder** | The folder the recording is saved in. Pick an existing folder, or leave it at *(auto create from input channel)* to have one made for you. Note the auto-created folder is named after the input's *hardware* name (e.g. `ai2`), not the label shown in the **Input Channel** dropdown (e.g. `Ch 2`). To create, rename or delete folders, right-click in the *Recordings* list. |

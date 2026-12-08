@@ -9,7 +9,9 @@ from functools import partial
 
 from psi import get_config
 from psi.application import get_default_io, initialize_io_manifest
-from psi.controller.api import Channel, HardwareAIChannel, HardwareAOChannel
+from psi.controller.api import (
+    Channel, HardwareAIChannel, HardwareAOChannel, HardwareDOChannel
+)
 
 
 #: CFTSCAL_IO value meaning the audio device chosen by CFTSCAL_DEVICE_NAME,
@@ -235,7 +237,24 @@ def io_manifest():
     return IO_MANIFEST
 
 
-def list_outputs(raise_error=True):
+def list_outputs(raise_error=True, digital=False):
+    '''
+    List the hardware output channels in the IO manifest.
+
+    Parameters
+    ----------
+    raise_error : bool
+        If True, raise a ValueError when there are none (or the IO manifest
+        can't be loaded). If False, return an empty dict instead.
+    digital : bool
+        If True, list hardware-timed digital outputs as well as analog ones
+        (e.g., for an IR emitter on a digital line).
+
+    Returns
+    -------
+    dict
+        Maps each channel's label to its name.
+    '''
     outputs = {}
     try:
         manifest = io_manifest()
@@ -245,14 +264,47 @@ def list_outputs(raise_error=True):
         else:
             return outputs
 
+    types = (HardwareAOChannel, HardwareDOChannel) if digital \
+        else HardwareAOChannel
     for obj in manifest.traverse():
-        if isinstance(obj, HardwareAOChannel):
+        if isinstance(obj, types):
             outputs[obj.label] = obj.name
 
     if len(outputs) == 0 and raise_error:
         raise ValueError(NO_OUTPUT_ERROR)
 
     return outputs
+
+
+def output_channel_name(name):
+    '''
+    The full name psi connects an output to, e.g. 'hw_ao::speaker_1'.
+
+    cftscal passes output channels to paradigms by their bare name (e.g.,
+    `CFTSCAL_OUTPUT=ir_emitter`), but psi names each channel with its type
+    in front. This finds out whether the channel is an analog or a digital
+    output.
+
+    Parameters
+    ----------
+    name : str
+        The output channel's name in the IO manifest. A name that already
+        has a type in front (e.g. 'hw_do::ir_emitter') is returned as is.
+
+    Returns
+    -------
+    str
+        'hw_ao::<name>' or 'hw_do::<name>'.
+    '''
+    if '::' in name:
+        return name
+    for obj in io_manifest().traverse():
+        if isinstance(obj, (HardwareAOChannel, HardwareDOChannel)) \
+                and obj.name == name:
+            return f'{obj.type_code}::{name}'
+    valid = ', '.join(list_outputs(raise_error=False, digital=True).values())
+    raise ValueError(f'No output channel named "{name}" in the IO manifest. '
+                     f'Valid outputs are {valid}.')
 
 
 NO_INPUT_ERROR = '''
@@ -317,7 +369,7 @@ def list_starship_connections(raise_error=True):
 
 NO_DEVICE_ERROR = '''
 No channel supporting {} could be found in the IO manifest. To use this plugin,
-you must add {} as a supported device to at least one analog channel via the
+you must add {} as a supported device to at least one channel via the
 supported_devices list attribute on that channel.
 '''
 
@@ -336,8 +388,35 @@ valid_type_codes = [
 
 def list_connections(channel_type_code, device_types, label_fmt=None,
                      as_expression=False, raise_error=True):
-    if channel_type_code not in valid_type_codes:
-        raise ValueError(f'Invalid channel type code: {channel_type_code}')
+    '''
+    List the channels in the IO manifest that can connect to a device.
+
+    Parameters
+    ----------
+    channel_type_code : str or list of str
+        The type(s) of channel to look at (e.g., 'hw_ao', or
+        ['hw_ao', 'hw_do'] for an IR emitter that can be on an analog or a
+        digital output).
+    device_types : str or list of str
+        A channel qualifies if any of these is in its `supported_devices`.
+    label_fmt : callable, optional
+        Applied to each channel's label.
+    as_expression : bool
+        If True, quote each name so that it evaluates to a string in a
+        context expression.
+    raise_error : bool
+        If True, raise a ValueError when nothing qualifies.
+
+    Returns
+    -------
+    dict
+        Maps each channel's (formatted) label to its name.
+    '''
+    channel_type_codes = [channel_type_code] \
+        if isinstance(channel_type_code, str) else list(channel_type_code)
+    for type_code in channel_type_codes:
+        if type_code not in valid_type_codes:
+            raise ValueError(f'Invalid channel type code: {type_code}')
     if isinstance(device_types, str):
         device_types = [device_types]
     if label_fmt is None:
@@ -354,7 +433,7 @@ def list_connections(channel_type_code, device_types, label_fmt=None,
 
     for obj in manifest.traverse():
         if isinstance(obj, Channel):
-            if channel_type_code == obj.type_code:
+            if obj.type_code in channel_type_codes:
                 for device_type in device_types:
                     if device_type in obj.supported_devices:
                         label = label_fmt(obj.label)
@@ -433,7 +512,11 @@ def describe_requirement(probe):
     if isinstance(probe, partial) and probe.func is list_connections:
         bound = inspect.signature(list_connections) \
             .bind_partial(*probe.args, **probe.keywords).arguments
-        kind = CHANNEL_KINDS.get(bound.get('channel_type_code'), 'a')
+        type_codes = bound.get('channel_type_code')
+        if isinstance(type_codes, str):
+            type_codes = [type_codes]
+        kind = ' or '.join(CHANNEL_KINDS.get(t, t) for t in type_codes or []) \
+            or 'a'
         device_types = bound.get('device_types', [])
         if isinstance(device_types, str):
             device_types = [device_types]
