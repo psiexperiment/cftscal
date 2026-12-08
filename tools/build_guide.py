@@ -1,5 +1,5 @@
 '''
-Build the copy of the user guide bundled with cftscal (cftscal/guide).
+Build the copy of the user guide bundled with cftscal (src/cftscal/guide).
 
 Usage::
 
@@ -13,7 +13,7 @@ loads from the internet (MathJax for formulas, Mermaid for diagrams, the
 Roboto font) are downloaded into the build. Home's User Guide panel shows
 this copy, falling back to the website when it isn't there.
 
-cftscal/guide isn't tracked by git: the release workflow
+src/cftscal/guide isn't tracked by git: the release workflow
 (.github/workflows/publish-to-pypi.yml) runs this before packaging, then
 --check to make sure the wheel and sdist include it. Run it yourself
 before building a package any other way (e.g. with PyInstaller).
@@ -30,10 +30,14 @@ import tarfile
 import zipfile
 
 REPO = Path(__file__).parents[1]
-OUT = REPO / 'cftscal' / 'guide'
+OUT = REPO / 'src' / 'cftscal' / 'guide'
 
-#: What a package must contain for the guide to count as included.
-GUIDE_INDEX = 'cftscal/guide/index.html'
+#: What a package must contain for the guide to count as included: a wheel
+#: holds the installed package, an sdist the source tree (src/ layout).
+GUIDE_INDEX = {
+    'wheel': 'cftscal/guide/index.html',
+    'sdist': 'src/cftscal/guide/index.html',
+}
 
 
 def build():
@@ -70,7 +74,8 @@ def check(dist):
         return 1
     missing = 0
     for package in packages:
-        ok = GUIDE_INDEX in package_names(package)
+        kind = 'wheel' if package.suffix == '.whl' else 'sdist'
+        ok = GUIDE_INDEX[kind] in package_names(package)
         print(f'{"ok" if ok else "MISSING THE USER GUIDE"}: {package.name}')
         missing += not ok
     return missing

@@ -184,12 +184,19 @@ def _sdist(path, names):
 def test_check_passes_when_both_packages_have_the_guide(build_guide, tmp_path):
     names = ['cftscal/__init__.py', 'cftscal/guide/index.html']
     _wheel(tmp_path / 'cftscal-1.0-py3-none-any.whl', names)
-    _sdist(tmp_path / 'cftscal-1.0.tar.gz', names)
+    # An sdist holds the source tree, where the package is under src/.
+    _sdist(tmp_path / 'cftscal-1.0.tar.gz', [f'src/{n}' for n in names])
     assert build_guide.check(tmp_path) == 0
 
 
 def test_check_counts_packages_missing_the_guide(build_guide, tmp_path):
     _wheel(tmp_path / 'cftscal-1.0-py3-none-any.whl', ['cftscal/__init__.py'])
+    _sdist(tmp_path / 'cftscal-1.0.tar.gz', ['src/cftscal/guide/index.html'])
+    assert build_guide.check(tmp_path) == 1
+
+
+def test_check_wants_the_sdist_guide_under_src(build_guide, tmp_path):
+    # Where the guide was before the src/ layout.
     _sdist(tmp_path / 'cftscal-1.0.tar.gz', ['cftscal/guide/index.html'])
     assert build_guide.check(tmp_path) == 1
 
@@ -209,7 +216,7 @@ def test_release_workflow_builds_and_checks_the_guide():
 def test_sdist_includes_the_guide():
     # setuptools_scm leaves untracked files (the built guide) out of the
     # sdist without this.
-    assert 'graft cftscal/guide' in (REPO / 'MANIFEST.in').read_text()
+    assert 'graft src/cftscal/guide' in (REPO / 'MANIFEST.in').read_text()
 
 
 ################################################################################
@@ -239,4 +246,4 @@ def test_icons_are_drawn_in_navy(qt_app):
 
 
 def test_icon_license_is_bundled():
-    assert (REPO / 'cftscal' / 'icons' / 'workspaces' / 'LICENSE').is_file()
+    assert (REPO / 'src' / 'cftscal' / 'icons' / 'workspaces' / 'LICENSE').is_file()

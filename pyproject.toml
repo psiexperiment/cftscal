@@ -45,6 +45,10 @@ cftscal = "cftscal.config_defaults:DEFAULTS"
 cftscal = "cftscal.migrate_settings:collect_legacy_settings"
 
 [tool.setuptools.packages.find]
+# The src/ layout: the package is only importable once installed, never by
+# accident from the repository root (where the checkout shadowed the
+# installed package and skipped its __init__).
+where = ["src"]
 include = ["cftscal*"]
 namespaces = false
 
@@ -70,4 +74,4 @@ requires = ["setuptools>=77.0.0", "wheel", "setuptools_scm[toml]>=3.4.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools_scm]
-write_to = "cftscal/version.py"
+write_to = "src/cftscal/version.py"
