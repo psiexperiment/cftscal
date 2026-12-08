@@ -12,7 +12,7 @@ from psi.data.plots_manifest import PGCanvas
 from cftscal.objects import generic_microphone_manager
 from cftscal.plugins.widgets import (
     AddItem, CalibratedObjects, GroupPathPicker, SinglePlotManager,
-    ObjectCollection, SensorView, _remove_selected,
+    ObjectCollection, PreferenceSelector, SensorView, _remove_selected,
 )
 
 
@@ -74,10 +74,18 @@ enamldef MicrophoneComparisonView(Container): view:
                             vbox(
                                 header, test_row, ref_row, speaker_row,
                                 target_row,
-                                hbox(spacer(0), golay_start, chirp_start,
-                                     spacing=5),
+                                # Each stimulus on its own row: its Settings drop-down,
+                                # then the button that runs it.
+                                hbox(golay_prefs, golay_start, spacer(0), spacing=5),
+                                hbox(chirp_prefs, chirp_start, spacer(0), spacing=5),
                                 spacing=5,
                             ),
+                            align('v_center', golay_prefs.visible_widgets()[1],
+                                  golay_start),
+                            align('v_center', chirp_prefs.visible_widgets()[1],
+                                  chirp_start),
+                            align('left', golay_start, chirp_start),
+                            align('width', golay_start, chirp_start),
                         ]
                         labels = [
                             header.visible_widgets()[0],
@@ -85,6 +93,8 @@ enamldef MicrophoneComparisonView(Container): view:
                             ref_row.visible_widgets()[0],
                             speaker_row.visible_widgets()[0],
                             target_row.visible_widgets()[0],
+                            golay_prefs.visible_widgets()[0],
+                            chirp_prefs.visible_widgets()[0],
                         ]
                         constraints.append(align('left', *labels))
                         constraints.append(align('width', *labels))
@@ -93,6 +103,8 @@ enamldef MicrophoneComparisonView(Container): view:
                             test_row.visible_widgets()[1],
                             ref_row.visible_widgets()[1],
                             speaker_row.visible_widgets()[1],
+                            golay_prefs.visible_widgets()[1],
+                            chirp_prefs.visible_widgets()[1],
                         ]
                         constraints.append(align('left', *combos))
                         constraints.append(align('width', *combos))
@@ -204,6 +216,16 @@ enamldef MicrophoneComparisonView(Container): view:
                         collection << device_tree.collection
                         path_target << settings.generic_input
                         show_label = True
+
+                    PreferenceSelector: golay_prefs:
+                        plugin_settings = settings
+                        paradigm = settings.paradigms['golay']
+                        label = 'Golay settings'
+
+                    PreferenceSelector: chirp_prefs:
+                        plugin_settings = settings
+                        paradigm = settings.paradigms['chirp']
+                        label = 'Chirp settings'
 
                     PushButton: golay_start:
                         text = 'Golay'

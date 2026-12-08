@@ -14,8 +14,8 @@ from psi.data.plots_manifest import PGCanvas
 from cftscal.objects import starship_manager
 from cftscal.util import natural_sort_key
 from cftscal.plugins.widgets import (
-    AddItem, CalibratedObjects, GroupPathPicker, SensorView, SinglePlotManager,
-    ObjectCollection, _remove_selected,
+    AddItem, CalibratedObjects, GroupPathPicker, PreferenceSelector,
+    SensorView, SinglePlotManager, ObjectCollection, _remove_selected,
 )
 
 
@@ -190,7 +190,10 @@ enamldef StarshipView(Container): starship_view:
                                     spacing=5,
                                 ),
                                 starship_target,
-                                hbox(spacer(0), golay_start, chirp_start, spacing=5),
+                                # Each stimulus on its own row: its Settings drop-down,
+                                # then the button that runs it.
+                                hbox(golay_prefs, golay_start, spacer(0), spacing=5),
+                                hbox(chirp_prefs, chirp_start, spacer(0), spacing=5),
                                 spacing=5,
                             ),
                             starship_add.width == 25,
@@ -199,7 +202,15 @@ enamldef StarshipView(Container): starship_view:
                                   starship_select, starship_add, starship_remove,
                                   starship_gain, starship_gain_label),
                             align('width', starship_label,
-                                  starship_target.visible_widgets()[0]),
+                                  starship_target.visible_widgets()[0],
+                                  golay_prefs.visible_widgets()[0],
+                                  chirp_prefs.visible_widgets()[0]),
+                            align('v_center', golay_prefs.visible_widgets()[1],
+                                  golay_start),
+                            align('v_center', chirp_prefs.visible_widgets()[1],
+                                  chirp_start),
+                            align('left', golay_start, chirp_start),
+                            align('width', golay_start, chirp_start),
                         ]
 
                         Label: starship_label:
@@ -239,6 +250,16 @@ enamldef StarshipView(Container): starship_view:
                             auto_source = 'Starship'
                             collection << starship_tree.collection
                             path_target << starship
+
+                        PreferenceSelector: golay_prefs:
+                            plugin_settings = settings
+                            paradigm = settings.paradigms['golay']
+                            label = 'Golay settings'
+
+                        PreferenceSelector: chirp_prefs:
+                            plugin_settings = settings
+                            paradigm = settings.paradigms['chirp']
+                            label = 'Chirp settings'
 
                         PushButton: golay_start:
                             text = 'Golay'

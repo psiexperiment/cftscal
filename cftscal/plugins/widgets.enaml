@@ -616,6 +616,80 @@ enamldef GroupPathPicker(HGroup): picker:
         to_string << _group_path_to_string(auto_source)
 
 
+def _preference_choices(plugin_settings, paradigm, tick):
+    '''
+    Choices for `PreferenceSelector`: '' (psi's default) then each saved
+    preferences file. ``tick`` is unused; the binding passes
+    ``preferences_tick`` so that it is re-evaluated after every run.
+    '''
+    return [''] + plugin_settings.list_preferences(paradigm)
+
+
+def _selected_preference(paradigm_preferences, plugin_settings, paradigm,
+                         choices):
+    '''
+    The choice to show as selected: the saved selection, or the default if
+    that file is no longer there. ``paradigm_preferences`` is unused; the
+    binding passes it so that it is re-evaluated when the selection
+    changes.
+    '''
+    name = plugin_settings.get_preference(paradigm)
+    return name if name in choices else ''
+
+
+def _preference_label(name):
+    return name or 'Default'
+
+
+enamldef PreferenceSelector(HGroup): selector:
+    '''
+    Drop-down to pick the preferences file a paradigm starts from (e.g.,
+    one saved for tone bursts and one for WAV files), like the one beside
+    each experiment in abts's launcher.
+
+    The files are the ones saved in psi's experiment window with
+    Configuration > Preferences > Save
+    (``PSI_SETTINGS_ROOT/preferences/<paradigm>/``). "Default" starts
+    from psi's ``default.preferences``. The list is refreshed after every run,
+    so a file saved during one shows up when it ends. The selection is
+    kept by ``CalibrationSettings.set_preference`` and used by
+    ``CalibrationSettings._run_cal``, so it works in any workspace.
+
+    Attrs:
+
+    - ``plugin_settings`` -- the CalibrationSettings instance.
+    - ``paradigm`` -- the paradigm the drop-down is for, as passed to
+      ``_run_cal`` (e.g., ``'cftscal.paradigms.play_record'``). A
+      workspace that runs more than one paradigm (e.g., Golay and chirp)
+      needs a drop-down for each.
+    - ``label`` -- text shown before the drop-down.
+    '''
+    attr plugin_settings
+    attr paradigm = ''
+    attr label = 'Settings'
+
+    share_layout = True
+    align_widths = False
+    padding = 0
+    spacing = 5
+
+    Label:
+        text << label
+
+    ObjectCombo: select:
+        tool_tip = ('Preferences the experiment starts from. Save more '
+                    'in the experiment window with Configuration > '
+                    'Preferences > Save.')
+        items << _preference_choices(
+            plugin_settings, paradigm, plugin_settings.preferences_tick)
+        selected << _selected_preference(
+            plugin_settings.paradigm_preferences, plugin_settings, paradigm,
+            self.items)
+        selected ::
+            plugin_settings.set_preference(paradigm, selected)
+        to_string = _preference_label
+
+
 enamldef SensorView(HGroup):
 
     attr sensor

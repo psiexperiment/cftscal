@@ -35,7 +35,7 @@ The **Speaker** row:
 
 ## Running the calibration
 
-To run the calibration, click **Golay** or **Chirp**. Both buttons stay disabled until a reference microphone calibration and a speaker have both been selected for the currently-chosen output.
+To run the calibration, click **Golay** or **Chirp**. Both buttons stay disabled until a reference microphone calibration and a speaker have both been selected for the currently-chosen output. The **Golay settings** and **Chirp settings** dropdowns, each on its own row to the left of its button, pick which saved settings that button's experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 - **Golay** plays a pair of complementary Golay-code sequences, several times each, and cross-correlates the recorded response against them. This averages out uncorrelated noise, so it's the more robust choice in a noisy environment — at the cost of taking longer.
 - **Chirp** plays a single frequency sweep. It's much faster than Golay, but slightly more sensitive to background noise.

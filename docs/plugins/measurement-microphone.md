@@ -34,7 +34,7 @@ Launch CFTSCal and select the Measurement Microphone Calibration workspace.
 
 ## Running the calibration
 
-To run the calibration, click the *Calibrate* button. It stays disabled until a **Sensor ID** is selected.
+To run the calibration, click the *Calibrate* button. It stays disabled until a **Sensor ID** is selected. The **Settings** dropdown above the button picks which saved settings the experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 Once the calibration window opens, the only setting that will be available for you to modify is the *Sample Duration* which adjusts the duration of the recording used to calculate the sensitivity of the microphone. To change the default value of this parameter, use the *Configuration -> Preferences -> Set Default* option in the menu.
 

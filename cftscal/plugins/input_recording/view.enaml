@@ -32,7 +32,7 @@ from cftscal.plugins.input_recording.region import (
 )
 from cftscal.plugins.widgets import (
     AddItem, CalibratedObjects, GroupPathPicker, TimePSDPlotManager,
-    ObjectCollection, SensorView,
+    ObjectCollection, PreferenceSelector, SensorView,
 )
 
 
@@ -997,6 +997,12 @@ enamldef InputRecordingView(Container):
                             # Enter/focus loss, so Record enables as soon as
                             # something has been typed.
                             submit_triggers = ['lost_focus', 'return_pressed', 'auto_sync']
+
+                    # Which saved experiment settings to start from (e.g.,
+                    # Play and Record's tone burst or WAV file stimulus).
+                    PreferenceSelector:
+                        plugin_settings = settings
+                        paradigm = settings.paradigm
 
                     PushButton: start:
                         text = 'Record'

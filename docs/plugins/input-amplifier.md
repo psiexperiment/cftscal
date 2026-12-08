@@ -27,7 +27,7 @@ Launch CFTSCal and select the Input Amplifier Calibration workspace.
 
 ## Running the calibration
 
-Click **Calibrate**. It stays greyed out until an amplifier is picked in the **Input** row. A new window opens — set **Calibrator amplitude** there (e.g. `100 µV`) to match your calibrator's actual rated output, then click **Start**. The run feeds that known signal through the amplifier and measures its output amplitude to compute the amplifier's actual gain.
+Click **Calibrate**. It stays greyed out until an amplifier is picked in the **Input** row. A new window opens — set **Calibrator amplitude** there (e.g. `100 µV`) to match your calibrator's actual rated output, then click **Start**. The run feeds that known signal through the amplifier and measures its output amplitude to compute the amplifier's actual gain. The **Settings** dropdown above the button picks which saved settings the experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 ## Reviewing the results
 

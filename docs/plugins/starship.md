@@ -31,7 +31,7 @@ Launch CFTSCal and select the Starship Calibration workspace.
 
 ## Running the calibration
 
-To run the calibration, click **Golay** or **Chirp** below the starship you want to calibrate. Both buttons stay disabled until a reference microphone calibration and a starship have both been selected.
+To run the calibration, click **Golay** or **Chirp** below the starship you want to calibrate. Both buttons stay disabled until a reference microphone calibration and a starship have both been selected. The **Golay settings** and **Chirp settings** dropdowns, each on its own row to the left of its button, pick which saved settings that button's experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 - **Golay** plays a pair of complementary Golay-code sequences, several times each, and cross-correlates the recorded response against them. More robust to background noise, at the cost of taking longer.
 - **Chirp** plays a single frequency sweep. Much faster, but somewhat more sensitive to noise.

@@ -56,6 +56,16 @@ Every workspace's **Target folder** works the same way: pick an existing folder,
 
 Actually running a calibration launches a separate window (`psi`, the underlying acquisition engine). cftscal ships a sensible starting dock-panel layout and preference set for most calibration types, so this window is usually already arranged reasonably the first time you see it. If you want to change it, rearrange the panels and use that window's own *Configuration > Layout > Set default* menu (and similarly for *Configuration > Preferences*) — your own saved arrangement always takes precedence from then on and is never overwritten by cftscal.
 
+### Saved experiment settings
+
+Every workspace also has a **Settings** dropdown just above its run button (in Starship Check, below the connections; Golay and Chirp each have their own row: **Golay settings** with the *Golay* button to its right, and **Chirp settings** with the *Chirp* button). It picks which saved settings that window opens with, so you can keep several (e.g., one for tone bursts and one for a wav file) and switch between them without setting the window up again each time.
+
+- **Default** opens the window with its default settings, as described above.
+- To add a choice, set the window up the way you want it, then use *Configuration > Preferences > Save*. Keep the folder it offers and give the file a name you'll recognize (e.g. *toneburst*). The name appears in the dropdown once the window closes.
+- The choice is remembered for next time. If the file is later deleted or renamed, the dropdown goes back to **Default**.
+
+The Thevenin calibration has no such dropdown: its stimulus is fixed by the protocol.
+
 Once you're oriented, move on to the [Plugins](plugins/index.md):
 
 - [Measurement Microphone Calibration](plugins/measurement-microphone.md) — usually the first thing you do in a session.

@@ -14,7 +14,7 @@ from psi.data.plots_manifest import PGCanvas
 from cftscal.objects import input_amplifier_manager
 from cftscal.plugins.widgets import (
     AddItem, CalibratedObjects, GroupPathPicker, SinglePlotManager,
-    ObjectCollection, InputAmplifierView
+    ObjectCollection, InputAmplifierView, PreferenceSelector,
 )
 
 
@@ -108,6 +108,10 @@ enamldef InputAmplifierView(Container): container:
                         auto_source = 'Amplifier'
                         collection << amp_tree.collection
                         path_target << settings.selected_input
+
+                    PreferenceSelector:
+                        plugin_settings = settings
+                        paradigm = settings.paradigm
 
                     HGroup: button_row:
                         share_layout = True

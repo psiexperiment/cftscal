@@ -19,7 +19,7 @@ from psiaudio.calibration import FlatCalibration
 
 from cftscal.plugins.widgets import (
     AddItem, CalibratedObjects, GroupPathPicker, SinglePlotManager,
-    ObjectCollection, SensorView, GeneratorView,
+    ObjectCollection, PreferenceSelector, SensorView, GeneratorView,
 )
 
 
@@ -136,6 +136,10 @@ enamldef IRSensorView(Container):
                         sensor << settings.selected_input.sensor
                         mode = 'add'
                         collection << input_tree.collection
+
+                    PreferenceSelector:
+                        plugin_settings = settings
+                        paradigm = settings.paradigm
 
                     PushButton: start:
                         text = 'Record'

@@ -1022,3 +1022,119 @@ class TestStarshipRunPaths:
         assert captured['pathname'] == (
             settings.data_path / 'starship' / 'SS-07' / '{date_time}'
         )
+
+
+@pytest.fixture
+def preferences_root(tmp_path, monkeypatch):
+    '''
+    An empty PSI_SETTINGS_ROOT, and a function that saves a preferences
+    file in it for a paradigm.
+    '''
+    from psi import config as psi_config
+    root = tmp_path / 'settings'
+    monkeypatch.setenv('PSI_SETTINGS_ROOT', str(root))
+    psi_config.reload_config()
+
+    def save(paradigm, name):
+        path = root / 'preferences' / paradigm / f'{name}.preferences'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{}')
+        return path
+
+    return save
+
+
+class TestParadigmPreferences:
+    '''
+    Each workspace can pick the preferences file a paradigm starts from
+    (e.g., Play and Record's tone burst or WAV file settings) instead of
+    always starting from psi's default.preferences.
+    '''
+
+    def test_lists_saved_files_without_default(self, preferences_root):
+        preferences_root('play_record', 'default')
+        preferences_root('play_record', 'wav')
+        preferences_root('play_record', 'toneburst')
+        preferences_root('iec', 'other')
+        settings = CalibrationSettings()
+        assert settings.list_preferences('cftscal.paradigms.play_record') \
+            == ['toneburst', 'wav']
+
+    def test_selection_is_kept_by_paradigm_name(self, preferences_root):
+        path = preferences_root('play_record', 'toneburst')
+        settings = CalibrationSettings()
+        assert settings.get_preference('cftscal.paradigms.play_record') == ''
+        assert settings.preference_path('cftscal.paradigms.play_record') \
+            is None
+        settings.set_preference('cftscal.paradigms.play_record', 'toneburst')
+        assert settings.paradigm_preferences == {'play_record': 'toneburst'}
+        assert settings.preference_path('play_record') == path
+
+    def test_missing_file_falls_back_to_default(self, preferences_root):
+        settings = CalibrationSettings()
+        settings.set_preference('play_record', 'deleted')
+        assert settings.preference_path('play_record') is None
+
+    def test_selection_is_persisted(self, preferences_root):
+        settings = InputRecordingSettings({'Ch 0': 'ai0'})
+        settings.set_preference(settings.paradigm, 'toneburst')
+        settings.save_config()
+        restored = InputRecordingSettings({'Ch 0': 'ai0'})
+        restored.load_config()
+        assert restored.get_preference(settings.paradigm) == 'toneburst'
+
+
+class TestRunCalPreferences:
+    '''
+    ``_run_cal`` starts psi from the preferences file selected for the
+    paradigm, unless the caller gives one itself.
+    '''
+
+    def _run(self, settings, tmp_path, monkeypatch, extra_args=None):
+        calls = []
+
+        def fake_check_output(args, env=None, **kwargs):
+            calls.append(args)
+            return b''
+
+        monkeypatch.setattr(
+            'cftscal.plugins.settings.subprocess.check_output',
+            fake_check_output,
+        )
+        settings._run_cal(tmp_path / 'cal' / '{date_time}',
+                          'cftscal.paradigms.play_record',
+                          extra_args=extra_args)
+        return calls[0]
+
+    def test_selected_preferences_are_passed(self, preferences_root,
+                                             tmp_path, monkeypatch):
+        path = preferences_root('play_record', 'toneburst')
+        settings = CalibrationSettings()
+        settings.set_preference('play_record', 'toneburst')
+        args = self._run(settings, tmp_path, monkeypatch)
+        assert args[-2:] == ['-p', str(path)]
+
+    def test_default_passes_nothing(self, preferences_root, tmp_path,
+                                    monkeypatch):
+        preferences_root('play_record', 'toneburst')
+        settings = CalibrationSettings()
+        args = self._run(settings, tmp_path, monkeypatch)
+        assert '-p' not in args
+
+    def test_caller_preferences_take_precedence(self, preferences_root,
+                                                tmp_path, monkeypatch):
+        # E.g., the Thevenin wizard fixes the tube stimulus itself.
+        preferences_root('play_record', 'toneburst')
+        settings = CalibrationSettings()
+        settings.set_preference('play_record', 'toneburst')
+        args = self._run(settings, tmp_path, monkeypatch,
+                         extra_args=['-p', 'tube.preferences'])
+        assert args.count('-p') == 1
+        assert args[-2:] == ['-p', 'tube.preferences']
+
+    def test_run_refreshes_the_list(self, preferences_root, tmp_path,
+                                    monkeypatch):
+        settings = CalibrationSettings()
+        tick = settings.preferences_tick
+        self._run(settings, tmp_path, monkeypatch)
+        assert settings.preferences_tick == tick + 1

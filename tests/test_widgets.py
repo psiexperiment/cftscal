@@ -2,6 +2,7 @@
 Tests for :mod:`cftscal.plugins.widgets`.
 '''
 import enaml
+import pytest
 
 with enaml.imports():
     from cftscal.plugins.widgets import BasePlotManager, SensorView, _remove_selected
@@ -242,3 +243,121 @@ class TestGroupPathPickerLabel:
     def test_generic_label_without_auto_source(self, qt_app, tmp_path):
         combo = self._combo(qt_app, tmp_path)
         assert combo.to_string('') == '(auto create)'
+
+
+class TestPreferenceSelector:
+    '''
+    The drop-down a workspace uses to pick the preferences file a paradigm
+    starts from (see CalibrationSettings.set_preference).
+    '''
+
+    def _build(self, qt_app, tmp_path, monkeypatch):
+        from psi import config as psi_config
+        with enaml.imports():
+            from enaml.widgets.api import Window
+            from cftscal.plugins.widgets import PreferenceSelector
+        from cftscal.plugins.play_record.settings import PlayRecordSettings
+        root = tmp_path / 'settings' / 'preferences' / 'play_record'
+        root.mkdir(parents=True)
+        (root / 'toneburst.preferences').write_text('{}')
+        monkeypatch.setenv('PSI_SETTINGS_ROOT', str(tmp_path / 'settings'))
+        psi_config.reload_config()
+        settings = PlayRecordSettings({'Ch 0': 'ai0'}, {'Out 0': 'ao0'})
+        win = Window()
+        selector = PreferenceSelector(win, plugin_settings=settings,
+                                      paradigm=settings.paradigm)
+        win.show()
+        combo, = _find(selector, 'ObjectCombo')
+        return settings, combo, root
+
+    def test_lists_default_then_saved_files(self, qt_app, tmp_path,
+                                            monkeypatch):
+        settings, combo, root = self._build(qt_app, tmp_path, monkeypatch)
+        assert combo.items == ['', 'toneburst']
+        assert combo.selected == ''
+        assert combo.to_string('') == 'Default'
+
+    def test_selecting_a_file_saves_it(self, qt_app, tmp_path, monkeypatch):
+        settings, combo, root = self._build(qt_app, tmp_path, monkeypatch)
+        combo.selected = 'toneburst'
+        assert settings.get_preference(settings.paradigm) == 'toneburst'
+
+    def test_refreshed_after_a_run(self, qt_app, tmp_path, monkeypatch):
+        # A file saved from within the experiment shows up once it ends.
+        settings, combo, root = self._build(qt_app, tmp_path, monkeypatch)
+        (root / 'wav.preferences').write_text('{}')
+        settings.preferences_tick += 1
+        assert combo.items == ['', 'toneburst', 'wav']
+
+
+def _workspace(name):
+    '''
+    Settings and view classes for a workspace, with settings for one or
+    two made-up channels.
+    '''
+    import importlib
+    with enaml.imports():
+        view_module = importlib.import_module(f'cftscal.plugins.{name}.view')
+    settings_module = importlib.import_module(
+        f'cftscal.plugins.{name}.settings')
+    ai = {'Ch 0': 'ai0', 'Ch 1': 'ai1'}
+    ao = {'Out 0': 'ao0'}
+    return {
+        'inear': lambda: (
+            settings_module.InEarCalibrationSettings({'A': 'starship_A'}),
+            view_module.InEarView),
+        'input_amplifier': lambda: (
+            settings_module.InputAmplifierCalibrationSettings(ai),
+            view_module.InputAmplifierView),
+        'input_recording': lambda: (
+            settings_module.InputRecordingSettings(ai),
+            view_module.InputRecordingView),
+        'ir_sensor': lambda: (
+            settings_module.IRSensorSettings(ai, ao),
+            view_module.IRSensorView),
+        'microphone': lambda: (
+            settings_module.MicrophoneCalibrationSettings(ai),
+            view_module.MicrophoneView),
+        'microphone_generic': lambda: (
+            settings_module.MicrophoneComparisonSettings(
+                measurement_inputs=ai, generic_inputs={'Ch 2': 'ai2'},
+                speaker_outputs=ao),
+            view_module.MicrophoneComparisonView),
+        'play_record': lambda: (
+            settings_module.PlayRecordSettings(ai, ao),
+            view_module.PlayRecordView),
+        'speaker': lambda: (
+            settings_module.SpeakerCalibrationSettings(ao, ai),
+            view_module.SpeakerView),
+        'starship': lambda: (
+            settings_module.StarshipCalibrationSettings(
+                {'A': 'starship_A'}, ai),
+            view_module.StarshipView),
+    }[name]()
+
+
+@pytest.mark.parametrize('name', [
+    'inear', 'input_amplifier', 'input_recording', 'ir_sensor',
+    'microphone', 'microphone_generic', 'play_record', 'speaker',
+    'starship',
+])
+def test_every_workspace_has_a_preference_selector(name, qt_app, tmp_path,
+                                                   monkeypatch):
+    '''
+    Each workspace has a Settings drop-down for every paradigm it runs
+    (Golay and chirp each get one), and the paradigm names exist.
+    '''
+    from psi.experiment.api import paradigm_manager
+    with enaml.imports():
+        from enaml.widgets.api import Window
+    monkeypatch.setenv('CFTSCAL_ROOT', str(tmp_path))
+    settings, view_class = _workspace(name)
+    expected = sorted(getattr(settings, 'paradigms', {}).values()) \
+        or [settings.paradigm]
+    for paradigm in expected:
+        paradigm_manager.get_paradigm(paradigm)
+    win = Window()
+    view = view_class(win, settings=settings)
+    win.show()
+    selectors = _find(view, 'PreferenceSelector')
+    assert sorted(s.paradigm for s in selectors) == expected

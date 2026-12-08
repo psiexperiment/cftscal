@@ -22,6 +22,13 @@ class StarshipCalibrationSettings(CalibrationSettings):
     calibration_coupler = Str().tag(persist=True)
     settings_filename = set_default('starship.json')
 
+    #: The psi paradigm for each stimulus. The view has a Settings
+    #: drop-down (`PreferenceSelector`) for each.
+    paradigms = {
+        'golay': 'cftscal.paradigms.pt_calibration_golay',
+        'chirp': 'cftscal.paradigms.pt_calibration_chirp',
+    }
+
     def __init__(self, starship_connections, inputs):
         settings = []
         for label, name in starship_connections.items():
@@ -62,7 +69,7 @@ class StarshipCalibrationSettings(CalibrationSettings):
             'gain': starship.gain,
             'stimulus': 'golay',
         }
-        self._run_cal(pathname, 'cftscal.paradigms.pt_calibration_golay',
+        self._run_cal(pathname, self.paradigms['golay'],
                       env, metadata=metadata)
 
     def run_cal_chirp(self, starship, microphone):
@@ -81,5 +88,5 @@ class StarshipCalibrationSettings(CalibrationSettings):
             'gain': starship.gain,
             'stimulus': 'chirp',
         }
-        self._run_cal(pathname, 'cftscal.paradigms.pt_calibration_chirp',
+        self._run_cal(pathname, self.paradigms['chirp'],
                       env, metadata=metadata)

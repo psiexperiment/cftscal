@@ -45,6 +45,10 @@ The experiment window opens as for Input Recording. Before you start it:
 
 3. Start the experiment.
 
+### Saving a stimulus for next time
+
+If you switch between stimuli (e.g., tone bursts on one day, a wav file on another), save each one so you don't have to set it up again. Once the stimulus is set up in the experiment window, choose *Configuration > Preferences > Save*, keep the folder it offers, and name the file after the stimulus (e.g. *toneburst*). After the experiment window closes, the name appears in the **Settings** dropdown above *Record*. Pick it there before clicking *Record*, and the experiment window opens with that stimulus and its settings. *Default* opens it the way it was last set as default (*Configuration > Preferences > Set default*). The choice is remembered.
+
 | Stimulus | Notes |
 | --- | --- |
 | **tone** | A tone burst, ramped on and off (cosine-squared) so it doesn't click. For a steady tone, use a long duration and an interval of 0. |

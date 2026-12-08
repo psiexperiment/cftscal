@@ -13,6 +13,10 @@ class IRSensorSettings(CalibrationSettings):
     selected_output = Typed(OutputSettings, ())
     settings_filename = set_default('ir-sensor.json')
 
+    #: The psi paradigm that runs the calibration. The view's Settings
+    #: drop-down (`PreferenceSelector`) picks its preferences.
+    paradigm = 'cftscal.paradigms.ir_sensor'
+
     def __init__(self, inputs, outputs):
         settings = []
         for label, name in inputs.items():
@@ -47,5 +51,5 @@ class IRSensorSettings(CalibrationSettings):
             'input_name': ai.input_name,
             'output_name': ao.output_name,
         }
-        self._run_cal(pathname, 'cftscal.paradigms.ir_sensor',
+        self._run_cal(pathname, self.paradigm,
                       env, metadata=metadata)

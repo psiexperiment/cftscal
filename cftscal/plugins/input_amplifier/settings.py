@@ -13,6 +13,10 @@ class InputAmplifierCalibrationSettings(CalibrationSettings):
     selected_input = Typed(InputSettings, ())
     settings_filename = set_default('input-amplifier.json')
 
+    #: The psi paradigm that runs the calibration. The view's Settings
+    #: drop-down (`PreferenceSelector`) picks its preferences.
+    paradigm = 'cftscal.paradigms.input_amplifier_calibration'
+
     def __init__(self, inputs):
         settings = []
         for label, name in inputs.items():
@@ -42,5 +46,5 @@ class InputAmplifierCalibrationSettings(CalibrationSettings):
             'freq_ub': ai.sensor.freq_ub,
             'filt_60Hz': ai.sensor.filt_60Hz,
         }
-        self._run_cal(pathname, 'cftscal.paradigms.input_amplifier_calibration',
+        self._run_cal(pathname, self.paradigm,
                       env, metadata=metadata)

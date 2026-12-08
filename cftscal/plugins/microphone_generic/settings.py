@@ -23,6 +23,13 @@ class MicrophoneComparisonSettings(CalibrationSettings):
     speaker_output = Typed(OutputSettings)
     settings_filename = set_default('microphone-generic.json')
 
+    #: The psi paradigm for each stimulus. The view has a Settings
+    #: drop-down (`PreferenceSelector`) for each.
+    paradigms = {
+        'golay': 'cftscal.paradigms.mic_calibration_golay',
+        'chirp': 'cftscal.paradigms.mic_calibration_chirp',
+    }
+
     def __init__(self, measurement_inputs, generic_inputs, speaker_outputs):
         settings = []
         for label, name in measurement_inputs.items():
@@ -97,5 +104,5 @@ class MicrophoneComparisonSettings(CalibrationSettings):
             'speaker_channel': self.speaker_output.output_label,
             'stimulus': which,
         }
-        self._run_cal(pathname, f'cftscal.paradigms.mic_calibration_{which}',
+        self._run_cal(pathname, self.paradigms[which],
                       env, metadata=metadata)

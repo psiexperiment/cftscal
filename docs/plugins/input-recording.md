@@ -21,6 +21,7 @@ Run CFTSCal and select the **Input Recording** workspace.
 | **dB gain** *(last dropdown on each row)* | The preamp gain, in dB, currently applied to that row's channel. It must match the amplifier's actual setting. |
 | **Target folder** | Which folder the recording is saved in. Shared across all rows, since they're saved together as a single recording. Leave it at *(auto create from generator)* to have a folder made for you, named after the **Generator** text (lowercased, with spaces and punctuation turned into hyphens). |
 | **Generator** | Free text describing what produced the sound — e.g. *pistonphone*, *speaker 3*. It's saved with the recording exactly as you type it, but isn't remembered between sessions. |
+| **Settings** | Which saved experiment settings the experiment window opens with. *Default* opens it with its default settings (the ones last saved with *Configuration > Preferences > Set default*). To add a choice, set up the experiment window the way you want it and save it with *Configuration > Preferences > Save* (keep the folder it offers); give it a name you'll recognize. It's listed here once the experiment window closes. |
 
 ### Sensor types
 

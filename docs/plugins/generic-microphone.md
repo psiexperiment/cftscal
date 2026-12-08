@@ -28,7 +28,7 @@ The Settings panel is laid out as a small grid: one row per device (**Test**, **
 
 ## Running the calibration
 
-Click **Golay** or **Chirp** once a test device, a reference microphone and a speaker output are selected. The buttons don't check this for you, so make sure each is set first.
+Click **Golay** or **Chirp** once a test device, a reference microphone and a speaker output are selected. The buttons don't check this for you, so make sure each is set first. The **Golay settings** and **Chirp settings** dropdowns, each on its own row to the left of its button, pick which saved settings that button's experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 - **Golay** plays a pair of complementary Golay-code sequences, several times each, and cross-correlates the recorded response against them. More robust to background noise, at the cost of taking longer.
 - **Chirp** plays a single frequency sweep. Much faster, but somewhat more sensitive to noise.

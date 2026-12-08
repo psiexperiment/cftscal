@@ -20,7 +20,7 @@ The workspace only appears when the hardware has at least one output that can dr
 
 ## Running the recording
 
-Click **Record**. It stays greyed out until both a **Generator** and a **Sensor** are picked. A new window will open; once ready to acquire, click **Start**.
+Click **Record**. It stays greyed out until both a **Generator** and a **Sensor** are picked. A new window will open; once ready to acquire, click **Start**. The **Settings** dropdown above the button picks which saved settings the experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 ## Reviewing the results
 

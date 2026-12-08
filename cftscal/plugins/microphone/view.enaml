@@ -12,8 +12,8 @@ from psi.data.plots_manifest import PGCanvas
 
 from cftscal.objects import measurement_microphone_manager
 from cftscal.plugins.widgets import (
-    CalibratedObjects, GroupPathPicker, ObjectCollection, SensorView,
-    SinglePlotManager,
+    CalibratedObjects, GroupPathPicker, ObjectCollection,
+    PreferenceSelector, SensorView, SinglePlotManager,
 )
 
 
@@ -146,6 +146,10 @@ enamldef MicrophoneView(Container):
                         mode = 'device'
                         label = 'Sensor ID'
                         sensor << settings.selected_input.sensor
+
+                    PreferenceSelector:
+                        plugin_settings = settings
+                        paradigm = settings.paradigm
 
                     PushButton: start:
                         text = 'Calibrate'

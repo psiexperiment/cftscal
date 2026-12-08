@@ -21,7 +21,8 @@ from psi.data.plots_manifest import PGCanvas
 from cftscal.objects import inear_manager
 from cftscal.plugins.widgets import (
     AddItem, GroupPathPicker, SinglePlotManager, CalibratedObjects,
-    MultiPlotManager, ObjectCollection, _remove_selected,
+    MultiPlotManager, ObjectCollection, PreferenceSelector,
+    _remove_selected,
 )
 
 
@@ -309,6 +310,12 @@ enamldef InEarView(Container):
                                         warning(self, 'Cannot calibrate', str(exc))
                                     else:
                                         inear_tree.collection.update_groups()
+
+                    # One for both ears: they run the same paradigm. Its
+                    # label lines up with the ears' labels.
+                    PreferenceSelector:
+                        plugin_settings = settings
+                        paradigm = settings.paradigm
 
         DockItem:
             name = 'inear_sens_plot'

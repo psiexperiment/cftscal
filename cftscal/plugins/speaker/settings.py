@@ -23,6 +23,13 @@ class SpeakerCalibrationSettings(CalibrationSettings):
     selected_input = Typed(InputSettings, ())
     settings_filename = set_default('speaker.json')
 
+    #: The psi paradigm for each stimulus. The view has a Settings
+    #: drop-down (`PreferenceSelector`) for each.
+    paradigms = {
+        'golay': 'cftscal.paradigms.speaker_calibration_golay',
+        'chirp': 'cftscal.paradigms.speaker_calibration_chirp',
+    }
+
     def __init__(self, outputs, inputs):
         settings = []
         for label, name in outputs.items():
@@ -61,5 +68,5 @@ class SpeakerCalibrationSettings(CalibrationSettings):
             'gain': ai.sensor.gain,
             'method': which,
         }
-        self._run_cal(pathname, f'cftscal.paradigms.speaker_calibration_{which}',
+        self._run_cal(pathname, self.paradigms[which],
                       env, metadata=metadata)

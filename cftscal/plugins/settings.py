@@ -5,9 +5,10 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from atom.api import set_default, Atom, Enum, Float, List, Str, Typed
+from atom.api import set_default, Atom, Dict, Enum, Float, Int, List, Str, Typed
 
 from psi import get_config as get_setting, save_config as save_settings
+from psi.experiment.util import list_preferences
 from psi.util import get_tagged_members, get_tagged_values
 
 
@@ -20,6 +21,30 @@ from cftscal.objects import (
 )
 
 from cftscal.util import resolve_io
+
+
+#: Command-line options that give psi a preferences file to start from.
+PREFERENCE_ARGS = ('-p', '--preferences')
+
+
+def paradigm_name(experiment):
+    '''
+    Name psi files a paradigm's preferences under.
+
+    Parameters
+    ----------
+    experiment : str
+        The paradigm as passed to psi, with or without the module it is
+        defined in (e.g., ``'cftscal.paradigms.play_record'`` or
+        ``'play_record'``).
+
+    Returns
+    -------
+    str
+        The paradigm's own name (e.g., ``'play_record'``), which is the
+        folder its preferences are saved in under ``PSI_SETTINGS_ROOT``.
+    '''
+    return experiment.rsplit('.', 1)[-1]
 
 
 def _merge_picker_list(obj, list_attr, source):
@@ -65,6 +90,81 @@ class CalibrationSettings(Atom):
 
     settings_filename = Str()
     data_path = Typed(Path)
+
+    #: Preferences file each paradigm starts from, by paradigm name (e.g.,
+    #: ``{'play_record': 'toneburst'}``). Saved preferences are files in
+    #: ``PSI_SETTINGS_ROOT/preferences/<paradigm>/``, made in psi's
+    #: experiment window with Configuration > Preferences > Save. Only the
+    #: file's name is kept, as in abts's launcher, so the choice works on
+    #: any computer that has a file of that name. A paradigm that isn't
+    #: listed, or is listed with '', starts from psi's own
+    #: ``default.preferences``.
+    paradigm_preferences = Dict().tag(persist=True)
+
+    #: Bumped after every run of psi, which may have saved new preferences
+    #: files. `PreferenceSelector` reads it to refresh its list.
+    preferences_tick = Int()
+
+    def list_preferences(self, experiment):
+        '''
+        Names of the preferences files saved for a paradigm.
+
+        Parameters
+        ----------
+        experiment : str
+            The paradigm (see `paradigm_name`).
+
+        Returns
+        -------
+        list of str
+            File names without folder or extension, sorted. psi's
+            ``default.preferences`` is left out: it is what runs when no
+            file is selected.
+        '''
+        return [p.stem for p in list_preferences(paradigm_name(experiment))]
+
+    def get_preference(self, experiment):
+        '''
+        Name of the preferences file selected for a paradigm, or '' for
+        psi's default.
+        '''
+        return self.paradigm_preferences.get(paradigm_name(experiment), '')
+
+    def set_preference(self, experiment, name):
+        '''
+        Select the preferences file a paradigm starts from.
+
+        Parameters
+        ----------
+        experiment : str
+            The paradigm (see `paradigm_name`).
+        name : str
+            The file's name without folder or extension, as
+            `list_preferences` gives it, or '' for psi's default.
+        '''
+        # A new dict, not an in-place change, so that observers are told.
+        preferences = dict(self.paradigm_preferences)
+        preferences[paradigm_name(experiment)] = name or ''
+        self.paradigm_preferences = preferences
+
+    def preference_path(self, experiment):
+        '''
+        The preferences file selected for a paradigm.
+
+        Returns
+        -------
+        Path or None
+            The file, or None to start from psi's default (nothing is
+            selected, or the selected file has since been deleted or
+            renamed).
+        '''
+        name = self.get_preference(experiment)
+        if not name:
+            return None
+        for path in list_preferences(paradigm_name(experiment)):
+            if path.stem == name:
+                return path
+        return None
 
     def _default_data_path(self):
         # Resolved on demand: the module-level constant this used to read
@@ -201,6 +301,8 @@ class CalibrationSettings(Atom):
         extra_args : list of str, optional
             More command-line arguments for ``psi-main``, e.g.
             ``['-p', 'file.preferences']`` to start from those settings.
+            Without a ``-p`` here, the run starts from the preferences file
+            selected for the paradigm (`set_preference`), if any.
 
         Returns
         -------
@@ -232,7 +334,14 @@ class CalibrationSettings(Atom):
         manifest, io_env = resolve_io()
         env.update(io_env)
         args = ['psi-main', experiment, str(filename), '--io', manifest]
-        args.extend(extra_args or [])
+        extra_args = list(extra_args or [])
+        args.extend(extra_args)
+        # A caller that fixes the preferences itself (e.g., the Thevenin
+        # wizard's tube stimulus) takes precedence over the selection.
+        if not any(a in PREFERENCE_ARGS for a in extra_args):
+            preference = self.preference_path(experiment)
+            if preference is not None:
+                args.extend(['-p', str(preference)])
         print(json.dumps(env, indent=2))
         print(' '.join(args))
 
@@ -263,6 +372,8 @@ class CalibrationSettings(Atom):
         finally:
             # Runs on both clean exit and subprocess failure.  Any raised
             # CalledProcessError still propagates after this cleanup.
+            # Preferences may have been saved from within the experiment.
+            self.preferences_tick += 1
             if filename.exists():
                 if not any(filename.iterdir()):
                     shutil.rmtree(filename, ignore_errors=True)

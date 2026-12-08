@@ -16,6 +16,10 @@ class MicrophoneCalibrationSettings(CalibrationSettings):
     pistonphone = Typed(PistonphoneSettings, ()).tag(persist=True)
     settings_filename = set_default('microphone-measurement.json')
 
+    #: The psi paradigm that runs the calibration. The view's Settings
+    #: drop-down (`PreferenceSelector`) picks its preferences.
+    paradigm = 'cftscal.paradigms.pistonphone_calibration'
+
     def __init__(self, inputs):
         settings = []
         for label, name in inputs.items():
@@ -42,5 +46,5 @@ class MicrophoneCalibrationSettings(CalibrationSettings):
             'gain': ai.sensor.gain,
             'input_channel': ai.input_label,
         }
-        self._run_cal(pathname, 'cftscal.paradigms.pistonphone_calibration',
+        self._run_cal(pathname, self.paradigm,
                       env, metadata=metadata)

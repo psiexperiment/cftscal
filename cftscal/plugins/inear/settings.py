@@ -8,6 +8,10 @@ class InEarCalibrationSettings(CalibrationSettings):
     ears = List(Typed(InEarSettings)).tag(persist=True)
     settings_filename = set_default('inear.json')
 
+    #: The psi paradigm that runs the calibration. The view's Settings
+    #: drop-down (`PreferenceSelector`) picks its preferences.
+    paradigm = 'cftscal.paradigms.iec'
+
     def __init__(self, outputs):
         settings = []
         for label, name in outputs.items():
@@ -33,4 +37,4 @@ class InEarCalibrationSettings(CalibrationSettings):
             'gain': ear.gain,
             'output': ear.output,
         }
-        self._run_cal(pathname, 'cftscal.paradigms.iec', env, metadata=metadata)
+        self._run_cal(pathname, self.paradigm, env, metadata=metadata)

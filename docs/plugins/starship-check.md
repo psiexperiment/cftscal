@@ -32,7 +32,7 @@ Each block of controls corresponds to one physical starship connection on your s
 
 ## Running a check
 
-Click **Calibrate** under a connection once both a Starship and a Coupler have been selected.
+Click **Calibrate** under a connection once both a Starship and a Coupler have been selected. The **Settings** dropdown below the connections picks which saved settings the experiment window opens with (see [Saved experiment settings](../getting-started.md#saved-experiment-settings)).
 
 ## Reviewing the results
 
