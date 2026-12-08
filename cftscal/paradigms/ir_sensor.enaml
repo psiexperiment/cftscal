@@ -20,7 +20,7 @@ from psi.controller.api import (
     Threshold,
     Edges,
 )
-from psiaudio.stim import ToneFactory
+from psiaudio.stim import SquareWaveFactory, ToneFactory
 from psi.core.enaml.api import ExperimentManifest
 from psi.data.sinks.api import TextStore
 from .record import RecordManifest
@@ -28,16 +28,29 @@ from .record import RecordManifest
 EXPERIMENT = 'ir_sensor'
 
 
+def strobe_generator(output, frequency):
+    '''
+    The waveform that strobes an IR emitter on `output` at `frequency`: a
+    square wave of 0s and 1s on a digital channel, a tone otherwise.
+    '''
+    if output.channel.type_code in ('hw_do', 'sw_do'):
+        return SquareWaveFactory(fs=output.fs, level=1, frequency=frequency,
+                                 duty_cycle=0.5)
+    return ToneFactory(fs=output.fs, frequency=frequency, level=1)
+
+
 def configure_wavegen(output_names, frequency, event):
+    '''
+    Strobe the IR emitters: start each `<name>_wavegen` output (a
+    `ContinuousCallbackOutput`) playing `strobe_generator`.
+    '''
     controller = event.workbench.get_plugin('psi.controller')
     for name in output_names:
         output = controller.get_output(f'{name}_wavegen')
-        generator = ToneFactory(
-            fs=output.fs,
-            frequency=frequency,
-            level=1,
-        )
-        output.callback = lambda s, _: generator.next(s)
+        generator = strobe_generator(output, frequency)
+        # Bind this output's generator; a plain closure would give every
+        # output the last one.
+        output.callback = lambda s, _, generator=generator: generator.next(s)
         output.active = True
 
 
@@ -88,6 +101,39 @@ def sanitize(x):
     return x
 
 
+enamldef StrobedIRInput(DecimateTo): sir:
+    '''
+    The receiver of an IR sensor whose emitter is strobed at `frequency`.
+
+    Declares `<base_name>_raw` (the power at the strobe frequency),
+    `<base_name>_analog` (that power, scaled so the beam's unbroken level is
+    1) and `<base_name>_digital` (edges when the beam is broken, below 0.5,
+    and restored). Put it under the receiver's input channel, or set
+    `source_name`.
+    '''
+    attr base_name: str
+    attr frequency = 500
+
+    name << f'{sir.base_name}_decimate'
+    target_fs << sir.frequency * 8
+
+    ExtractPower:
+        duration = 0.05
+        frequency << sir.frequency
+        name << f'{sir.base_name}_raw'
+        AutoScale:
+            baseline = -1
+            name << f'{sir.base_name}_analog'
+            Threshold:
+                threshold = 0.5
+                mode = '<'
+                Edges: e:
+                    name << f'{sir.base_name}_digital'
+                    debounce = 2
+                    detect = 'both'
+                    min_events = 1
+
+
 enamldef StrobedIR(ExperimentManifest): manifest:
     '''
     Defines an IR where the emitter is strobed at a given frequency.
@@ -117,25 +163,10 @@ enamldef StrobedIR(ExperimentManifest): manifest:
         Looper:
             iterable << manifest.input_names
 
-            DecimateTo:
-                name = f'{sanitize(loop_item)}_decimate'
+            StrobedIRInput:
+                base_name = sanitize(loop_item)
                 source_name = loop_item
-                target_fs = manifest.frequency * 8
-                ExtractPower:
-                    duration = 0.05
-                    frequency = manifest.frequency
-                    name = f'{sanitize(loop_item)}_raw'
-                    AutoScale:
-                        baseline = -1
-                        name = f'{sanitize(loop_item)}_analog'
-                        Threshold:
-                            threshold = 0.5
-                            mode = '<'
-                            Edges: e:
-                                name << f'{sanitize(loop_item)}_digital'
-                                debounce = 2
-                                detect = 'both'
-                                min_events = 1
+                frequency = manifest.frequency
 
     Extension:
         id = manifest.id + '_commands'
