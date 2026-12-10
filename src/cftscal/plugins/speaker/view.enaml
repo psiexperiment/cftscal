@@ -1,15 +1,20 @@
+import logging
+
 import numpy as np
+import pyqtgraph as pg
 from scipy import signal
 
-from atom.api import Str
+from atom.api import Bool, Dict, Str
 from enaml.core.api import Conditional
 from enaml.layout.api import align, hbox, spacer, vbox, AreaLayout, HSplitLayout, VSplitLayout
 from enaml.stdlib.fields import FloatField
 from enaml.stdlib.message_box import warning
 from enaml.widgets.api import (
-    Container, DockArea, DockItem, Field, Label, ObjectCombo, PushButton
+    CheckBox, Container, DockArea, DockItem, Field, Label, ObjectCombo,
+    PushButton
 )
 
+from psi.data.plots import make_color
 from psi.data.plots_manifest import PGCanvas
 
 from cftscal.objects import speaker_manager
@@ -20,12 +25,60 @@ from cftscal.plugins.widgets import (
 )
 
 
+log = logging.getLogger(__name__)
+
+
 class SpeakerPlotManager(SinglePlotManager):
+    '''
+    Plots the sensitivity of each selected speaker calibration as a line and,
+    if `show_tones` is set, the sensitivity measured with individual tones
+    (see `CFTSSpeakerCalibration.load_tone_sens`) as points of the same color.
+    '''
+
+    #: Whether to plot the tone sensitivity of the selected calibrations.
+    show_tones = Bool(False)
+
+    #: Maps each calibration to the plot of its tone sensitivity. Has no entry
+    #: for calibrations without tone data.
+    tone_plots = Dict()
+
+    def _observe_show_tones(self, event):
+        for (_, calibration), (color, _) in self.plots.items():
+            if self.show_tones:
+                self._add_tones(calibration, color)
+            else:
+                self._remove_tones(calibration)
+
+    def _add_tones(self, calibration, color):
+        # The tones are an extra, so a damaged file must not prevent the
+        # calibration itself (or the other calibrations) from being plotted.
+        try:
+            sens = calibration.load_tone_sens()
+        except Exception:
+            log.exception('Could not load tone sensitivity for %s', calibration)
+            return
+        if sens is None:
+            return
+        sens = sens[np.isfinite(sens)]
+        color = make_color(color)
+        plot = pg.PlotDataItem(
+            np.log10(sens.index.values), sens.values, pen=None, symbol='o',
+            symbolSize=7, symbolBrush=color, symbolPen=pg.mkPen('k'),
+        )
+        self._remove_tones(calibration)
+        self.tone_plots[calibration] = plot
+        self.vb.addItem(plot)
+
+    def _remove_tones(self, calibration):
+        plot = self.tone_plots.pop(calibration, None)
+        if plot is not None:
+            self.vb.removeItem(plot)
 
     def _update(self, calibration, remove=False):
         plot_id = self.get_plot_id(calibration)
         if remove:
             self.remove_plots(plot_id)
+            self._remove_tones(plot_id)
             return None
         color, plots = self.get_plots(plot_id)
 
@@ -33,6 +86,8 @@ class SpeakerPlotManager(SinglePlotManager):
         x = cal.frequency[1:]
         y = cal.get_db(x, 1.0)
         plots[0].setData(np.log10(x), y)
+        if self.show_tones:
+            self._add_tones(plot_id, color)
         return {'color': color}
 
 
@@ -242,6 +297,18 @@ enamldef SpeakerView(Container):
             stretch = 10
 
             Container:
+                CheckBox:
+                    text = 'Show tone sensitivity'
+                    # Don't let the checkbox limit the width of the plot.
+                    hug_width = 'ignore'
+                    checked := speaker_plot.manager.show_tones
+                    tool_tip = (
+                        'Plot the sensitivity measured with individual tones as '
+                        'points on top of each curve.\n'
+                        'Only calibrations that were validated (the Validate '
+                        'button in the experiment window) have these.'
+                    )
+
                 PGCanvas: speaker_plot:
                     attr manager = SpeakerPlotManager()
                     component << manager.component

@@ -249,9 +249,7 @@ ParadigmDescription(
     'speaker_calibration_chirp', 'Speaker calibration (chirp)', 'calibration', [
         {'manifest': PATH + 'speaker_calibration.BaseSpeakerCalibrationManifest',},
         {'manifest': PATH + 'calibration_mixins.ChirpMixin',},
-        {'manifest': PATH + 'calibration_mixins.ToneValidateMixin',
-         'attrs': {'show_toolbar_button': False}
-         },
+        {'manifest': PATH + 'calibration_mixins.ToneValidateMixin',},
         selectable_microphone_mixin,
         selectable_speaker_mixin,
     ],

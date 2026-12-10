@@ -497,3 +497,16 @@ def test_ir_sensor_strobes_the_selected_output():
             strobed = plugin.manifest
     assert outputs == {'selected_output_output'}
     assert strobed.output_names == ['selected_output_output']
+
+
+@pytest.mark.parametrize('stimulus', ['golay', 'chirp'])
+def test_speaker_calibration_can_be_validated(stimulus):
+    # The Validate button is what saves the tone sensitivity that the speaker
+    # workspace can plot. It was once hidden for the chirp.
+    import cftscal.paradigms  # noqa: F401 -- registers the paradigms
+    from psi.experiment.api import paradigm_manager
+
+    paradigm = paradigm_manager.paradigms[f'speaker_calibration_{stimulus}']
+    plugin, = [p for p in paradigm.plugins
+               if p._manifest.endswith('ToneValidateMixin')]
+    assert plugin.manifest.show_toolbar_button

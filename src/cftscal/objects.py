@@ -1115,6 +1115,26 @@ class CFTSSpeakerCalibration(BroadbandCalibration):
     def method(self):
         return self.metadata['method']
 
+    def load_tone_sens(self):
+        '''
+        Load the sensitivity measured with individual tones.
+
+        These are saved when the user clicks Validate in the experiment window
+        after a calibration, so not every calibration has them.
+
+        Returns
+        -------
+        sens : {None, pandas.Series}
+            Sensitivity (dB SPL at 1 Vrms, the same units as the calibration
+            itself) indexed by frequency (Hz). None if the calibration was
+            not validated with tones.
+        '''
+        path = self.filename / 'tone_sens.csv'
+        if not path.exists():
+            return None
+        sens = pd.read_csv(path, usecols=['frequency', 'sens'])
+        return sens.set_index('frequency')['sens'].sort_index()
+
 
 class CFTSSpeakerLoader(CFTSBaseLoader):
     subfolder = 'speaker'

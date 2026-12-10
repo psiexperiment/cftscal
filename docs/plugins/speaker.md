@@ -77,6 +77,8 @@ $$ V_{DAC}(f) = 10^{\frac{O_{dBSPL} - O_{dBSPL\ at\ 1V}(f)}{20}} $$
 
 **Worked example.** If the curve reads 100 dB SPL at some frequency and you want 80 dB SPL there, you need \(10^{(80-100)/20} = 0.1\) V<sub>rms</sub>. This is exactly the calculation psiexperiment performs when you request a level in an experiment. See [Generating a tone at a specific level](../reference/calibration-math.md#generating-a-tone-at-a-specific-level) for the general form and for how this relates to sensitivity expressed in V/Pa.
 
+Tick **Show tone sensitivity**, above the plot, to add the sensitivity measured with individual tones as points in the same color as each curve. These come from clicking **Validate** in the experiment window once the calibration finishes; a calibration that wasn't validated shows only its curve. The points should fall on the curve. Where they don't, the calibration is less trustworthy at that frequency (e.g., because of noise, distortion or too much smoothing).
+
 **Calibrations** (the list) shows every calibration ever run for this workspace, with the following columns:
 
 | Column | Meaning |
