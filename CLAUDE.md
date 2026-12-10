@@ -82,6 +82,7 @@ Each plugin lives under `src/cftscal/plugins/<name>/` and contains:
 The file defines the full device/calibration model:
 
 - **`Calibration`** — abstract base; subclasses represent a single calibration file on disk. Key method: `load()` returns a psiaudio calibration object.
+- **`BroadbandCalibration`** — base for calibrations measured with Golay *or* chirp (speaker, starship, generic microphone). Loads whichever of `golay_sens.csv`/`chirp_sens.csv` is present (a speaker's chirp file calls the sensitivity `norm_spl`, not `sens`); don't read either file directly in a subclass.
 - **`CalibratedObject`** — represents a physical device (microphone, speaker, etc.); holds a list of loaders and exposes `list_calibrations()` / `get_current_calibration()` (returns the latest by datetime).
 - **`CalibrationLoader`** — scans a filesystem path and yields `CalibratedObject` instances. `CFTSBaseLoader` is the standard file-system implementation.
 - **`CalibrationManager`** — global registry of loaders and objects; exposes `list_objects()`, `list_names()`, `get_object(name)`.

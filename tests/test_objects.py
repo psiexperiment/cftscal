@@ -1414,6 +1414,7 @@ def _write_golay_sens(path):
 
 @pytest.mark.parametrize('class_name', [
     'CFTSSpeakerCalibration', 'CFTSStarshipCalibration',
+    'CFTSGenericMicrophoneCalibration',
 ])
 def test_acoustic_calibrations_are_in_db_spl(tmp_path, class_name):
     # Their sensitivities are dB SPL per volt. Without saying so, a speaker's
@@ -1428,6 +1429,34 @@ def test_acoustic_calibrations_are_in_db_spl(tmp_path, class_name):
     cal = getattr(objects, class_name)('cal', path).load()
     assert cal.reference == 'SPL'
     assert cal.get_level_unit() == 'dB SPL'
+
+
+@pytest.mark.parametrize('class_name, column', [
+    # The paradigms don't all use the same name for the sensitivity.
+    ('CFTSSpeakerCalibration', 'norm_spl'),
+    ('CFTSGenericMicrophoneCalibration', 'sens'),
+    ('CFTSStarshipCalibration', 'sens'),
+])
+def test_chirp_calibrations_load(tmp_path, class_name, column):
+    # Speakers and generic microphones once always read golay_sens.csv, so
+    # their chirp calibrations could not be plotted or used.
+    import pandas as pd
+    from cftscal import objects
+    path = tmp_path / '20250101-120000_cal'
+    _make_calibration(path, {'datetime': '2025-01-01T12:00:00'})
+    pd.DataFrame({
+        'hw_ao_chirp_level': [-40.5, -40.5, -20.5, -20.5],
+        'frequency': [1e3, 2e3, 1e3, 2e3],
+        column: [80.0, 82.0, 90.0, 92.0],
+    }).to_csv(path / 'chirp_sens.csv', index=False)
+    cal = getattr(objects, class_name)('cal', path)
+    assert cal.max_frequency == 2e3
+    assert cal.output_gain == -20.5
+    assert cal.n_bits is None
+    loaded = cal.load()
+    assert loaded.reference == 'SPL'
+    # The highest level is the one used.
+    assert list(loaded.get_db([1e3, 2e3], 1.0)) == pytest.approx([90, 92])
 
 
 def test_nominal_and_unity_level_units():
